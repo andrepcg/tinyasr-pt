@@ -9,6 +9,8 @@ included. It runs in the browser, on the user's own device.
 training code are listed in [train/CHANGES.md](train/CHANGES.md). Not here: the trained model, the training audio and text, and the test
 sentences (so that they stay unseen). Some scripts and tests need these files and do not run without them.
 
+To add dictation to your own page, use the [npm package](https://www.npmjs.com/package/tinyasr-pt); its readme has an example that loads from a CDN.
+
 The model makes mistakes, in medicine names and doses too: always check the text.
 
 | Folder | What it holds |
