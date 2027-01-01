@@ -57,8 +57,8 @@
   },
   {
    "model": "TinyASR-PT",
-   "note_pt": "versão 1.0.0",
-   "note_en": "version 1.0.0",
+   "note_pt": "versão 1.0",
+   "note_en": "version 1.0",
    "mb": 46,
    "ours": true,
    "interviews": 35.5,

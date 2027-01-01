@@ -1,5 +1,5 @@
 ---
-license: cc-by-nc-sa-4.0
+license: cc-by-4.0
 language:
 - pt
 pipeline_tag: automatic-speech-recognition
@@ -64,4 +64,4 @@ The model is the average of several training runs mixed with a little of the ori
 
 ## Licence
 
-[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free to use and adapt, with credit and under the same licence. No commercial use and no reselling. The parts that come from TinyASR remain under Apache-2.0.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): free to use, adapt and share, in business too, as long as you credit TinyASR-PT, link to the licence and say what you changed. Version 1.0.0 is the same model, and this licence covers it too. The parts that come from TinyASR remain under Apache-2.0.

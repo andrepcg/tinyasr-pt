@@ -49,5 +49,5 @@ With a Content-Security-Policy, the CDN version needs `script-src https://cdn.js
 
 ## Licences
 
-The code is under Apache-2.0. **The model is not part of this package and has its own licence, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free to use and adapt with credit, not for commercial use.**
+The code is under Apache-2.0. **The model is not part of this package and has its own licence, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): free to use and adapt, in business too, with credit.**
 It builds on [TinyASR](https://github.com/dkaraush/tinyasr) (Apache-2.0) and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT); see `licenses.txt`.

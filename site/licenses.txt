@@ -8,8 +8,8 @@ confidence marks, level correction and a faster end of sentence.
 Silero VAD (voice detection): https://github.com/snakers4/silero-vad
 MIT License, full text at the end.
 
-TinyASR-PT (the trained model on this page): Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
-https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode   The parts of TinyASR in it remain under the Apache License 2.0.
+TinyASR-PT (the trained model on this page): Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/legalcode   The parts of TinyASR in it remain under the Apache License 2.0.
 
 Speech collections used in training, cut, respelled and with noise added:
 FalAR, INESC-ID, CC BY 4.0: https://huggingface.co/datasets/inesc-id/FalAR
