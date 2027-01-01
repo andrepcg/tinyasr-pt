@@ -35,6 +35,24 @@ async function read(url, progress, parts = 1) {
   return new Uint8Array(await new Blob(got.flat()).arrayBuffer());
 }
 
+const here = name => new URL(name, import.meta.url).href; // beside this file, whichever website the page is on
+
+/** The model from another website, kept in this browser: such hosts may forbid the browser's own cache. Only the newest is kept. */
+async function kept(url, sha256, progress) {
+  const store = await globalThis.caches?.open("tinyasr-pt").catch(() => null), old = await store?.match(url).catch(() => null);
+  if (old) return new Uint8Array(await old.arrayBuffer());
+  const bytes = await read(url, progress);
+  if (sha256) {
+    const found = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("");
+    if (found !== sha256) throw new Error(`${url}: not the expected file`);
+  }
+  try {
+    for (const k of (await store?.keys()) ?? []) if (k.url !== url) await store.delete(k);
+    await store?.put(url, new Response(bytes));
+  } catch { /* no room, or not allowed: it is fetched again next time */ }
+  return bytes;
+}
+
 function drain() {
   const t = performance.now(), found = [...now.job.pieces()];
   now.busy += performance.now() - t;
@@ -75,9 +93,9 @@ function preview() {
 }
 
 const on = {
-  async load({ model }) {
-    const bytes = await read(`models/${model}.tzf.gz`, p => send("loading", p), PARTS);
-    engine = await Engine.open({ read: name => read(`runtime/safe/${name}`), model: bytes });
+  async load({ model, url, sha256 }) {
+    const progress = p => send("loading", p), bytes = url ? await kept(url, sha256, progress) : await read(here(`models/${model}.tzf.gz`), progress, PARTS);
+    engine = await Engine.open({ read: name => read(here(`runtime/safe/${name}`)), model: bytes });
     send("ready", { simd: engine.simd, memory: memory() });
   },
   start({ safe, live }) {

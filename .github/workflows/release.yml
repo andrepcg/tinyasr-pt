@@ -1,0 +1,28 @@
+# A pushed tag v1.2.3 becomes a release with the zip. The model of that version must already be on Hugging Face, under the same tag.
+name: release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch the model
+        run: |
+          name=$(sed -n 's/^export const MODEL = "\([^"]*\)".*/\1/p' site/dictation.mjs)
+          mkdir -p models
+          curl -fsSL --retry 3 -o "models/$name.tzf.gz" "https://huggingface.co/andrepcg/tinyasr-pt/resolve/$TAG/tinyasr-pt.tzf.gz"
+      - name: Build
+        run: python3 tools/build_release.py --version "${TAG#v}"
+      - name: Release
+        run: |
+          gh release create "$TAG" "exp/release/tinyasr-pt-${TAG#v}.zip" exp/release/huggingface/tinyasr-pt.tzf.gz --repo "$GITHUB_REPOSITORY" --verify-tag --title "TinyASR-PT ${TAG#v}" --notes-file site/package/release-notes.md

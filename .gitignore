@@ -46,6 +46,5 @@ local-train/t-*.json
 local-train/src/
 local-train/patches/*.orig
 
-# Word list whose terms are not checked yet
-runtime/safe/names.json.gz
-cf_token.txt
+# Keys
+*_token.txt

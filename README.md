@@ -6,9 +6,8 @@ included. It runs in the browser, on the user's own device.
 **Try it: [tinyasr-pt.andrepcg.ovh](https://tinyasr-pt.andrepcg.ovh/en)**. What changed and how it compares: [blog post](https://andrepcg.ovh/posts/tinyasr-pt/).
 
 **Work in progress.** This repository holds the code only. The trained model is on that page, under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free to use and adapt with credit, not for commercial use. The code is under Apache-2.0 ([LICENSE](LICENSE)); changes to the original
-training code are listed in [train/CHANGES.md](train/CHANGES.md). Not here: the trained model, the training audio and text, the test
-sentences (so that they stay unseen), and `runtime/safe/names.json.gz`, the word list that the safe mode needs, until its terms are
-checked. Some scripts and tests need these files and do not run without them.
+training code are listed in [train/CHANGES.md](train/CHANGES.md). Not here: the trained model, the training audio and text, and the test
+sentences (so that they stay unseen). Some scripts and tests need these files and do not run without them.
 
 The model makes mistakes, in medicine names and doses too: always check the text.
 
@@ -24,6 +23,7 @@ The model makes mistakes, in medicine names and doses too: always check the text
 | `cloud/smoke.py` | GPU smoke test on Modal |
 | `drug-names/` | Drug list |
 | `site/` | The landing page. `tools/publish_site.py` builds the folder that goes online |
+| `site/package/` | What the npm package and the model page add. `tools/build_release.py` builds both and a zip; `tools/release_check.mjs` tries them in a browser |
 | `local-train/` | Training on a Windows PC with an NVIDIA card |
 | `checkpoints/`, `models/` | Base model, downloaded (not in git) |
 

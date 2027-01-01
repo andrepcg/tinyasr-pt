@@ -5,20 +5,32 @@
 //   await d.file(blob);  transcribes an audio file      d.close();          frees the memory
 //
 // onSentence gets a finished sentence in parts, [{ text, doubt }]. doubt: true is a name or number to confirm; a wrong number can also come without it.
-// Needs HTTPS (or localhost), and beside this file: worker.mjs, mic.mjs, preview.mjs, runtime/safe/ and models/.
+// Needs HTTPS (or localhost), and beside this file: worker.mjs, mic.mjs, preview.mjs and runtime/safe/. They may all come from another website.
+// The model is fetched from modelUrl, or from models/ beside this file if there is none.
 export const MODEL = "win-seven-k88"; // models/NAME.tzf.gz. Written by paper/make_numbers.py together with results.json.
+// Set by tools/build_release.py for the package: where the model is, and its SHA-256, which is checked after the download.
+export const MODEL_URL = "";
+export const MODEL_SHA256 = "";
 
 const here = name => new URL(name, import.meta.url);
+
+/** A browser starts no worker straight from another website, but one from here may import it. */
+function background(url) {
+  if (url.origin === location.origin) return new Worker(url, { type: "module" });
+  const own = URL.createObjectURL(new Blob([`import ${JSON.stringify(url.href)};`], { type: "text/javascript" })), worker = new Worker(own, { type: "module" });
+  worker.addEventListener("message", () => URL.revokeObjectURL(own), { once: true });
+  return worker;
+}
 
 export class Dictation {
   static supported() {
     return !!(globalThis.WebAssembly && globalThis.Worker && globalThis.DecompressionStream && globalThis.AudioWorkletNode);
   }
 
-  static open({ model = MODEL, signal, ...on } = {}) {
+  static open({ model = MODEL, modelUrl = MODEL_URL, signal, ...on } = {}) {
     const d = new Dictation();
     d.on = on;
-    d.worker = new Worker(here("worker.mjs"), { type: "module" });
+    d.worker = background(here("worker.mjs"));
     return new Promise((ok, fail) => {
       const stop = e => { d.close(); fail(e); };
       signal?.addEventListener("abort", () => { if (!d.ready) stop(signal.reason); }, { once: true });
@@ -32,7 +44,8 @@ export class Dictation {
         else if (data.type === "done") { on.onPreview?.(""); d.ended?.(); }
         else if (data.type === "error") { const error = new Error(data.text); d.ready ? d.broke(error) : stop(error); }
       };
-      d.worker.postMessage({ type: "load", model });
+      const url = modelUrl && new URL(modelUrl, location.href).href;
+      d.worker.postMessage({ type: "load", model, url, sha256: url && url === MODEL_URL ? MODEL_SHA256 : "" });
     });
   }
 
