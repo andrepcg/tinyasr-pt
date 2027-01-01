@@ -1,0 +1,36 @@
+{
+ "recipe": "zipformer_v9a",
+ "tokenizer_size": 1024,
+ "args": {
+  "causal": 1,
+  "use-ctc": 0,
+  "use-transducer": 1,
+  "use-attention-decoder": 0,
+  "on-the-fly-feats": 1,
+  "enable-musan": 0,
+  "num-workers": 4,
+  "use-bf16": 1,
+  "base-lr": 0.045,
+  "lr-batches": 100000,
+  "lr-epochs": 1.0,
+  "keep-last-k": 12,
+  "average-period": 100,
+  "v5-max-dur": 30.5,
+  "v5-strip-ellipsis": 1,
+  "chunk-size": "16,32,64,-1",
+  "left-context-frames": "64,128,256,-1",
+  "v9-rank-shard": 1,
+  "v9-manual-gc": 50,
+  "v9-ddp-static": 0,
+  "num-encoder-layers": "2,2,3,3,3,2",
+  "context-size": 2,
+  "ft-batch-offset": 100000,
+  "valid-interval": 500,
+  "seed": 42
+ },
+ "env": {
+  "V9_SPEED": "0.9,1.1:0.3",
+  "V9_GPU_GB": "9.5",
+  "V9_FIRST_CONV_FP32": "1"
+ }
+}

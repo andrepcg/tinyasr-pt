@@ -1,0 +1,51 @@
+# Private: never commit
+doctor_messages.csv
+recordings/
+.env
+*.token
+
+# Large or generated
+.venv/
+.venv-voices/
+checkpoints/
+models/
+data/
+exp/
+out/
+__pycache__/
+*.pt
+*.tzf
+*.tzf.gz
+*.safetensors
+openrouter.txt
+
+# Secret tests: a published test sentence can end up in somebody's training data
+recorder/script-*.txt
+research/speakers/
+
+# Working notes and drafts, not part of the public code
+LOOP.md
+PLAN.md
+research/
+paper/
+drug-names/*.xlsx
+.claude/
+
+# Training on this PC: only the scripts and patches are public
+local-train/venv/
+local-train/build/
+local-train/data/
+local-train/exp/
+local-train/lists/
+local-train/logs/
+local-train/runs/
+local-train/tmp/
+local-train/train/
+local-train/STOP
+local-train/t-*.json
+local-train/src/
+local-train/patches/*.orig
+
+# Word list whose terms are not checked yet
+runtime/safe/names.json.gz
+cf_token.txt

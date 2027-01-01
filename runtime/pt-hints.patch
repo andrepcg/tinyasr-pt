@@ -1,0 +1,516 @@
+diff --git a/examples/transcribe.rs b/examples/transcribe.rs
+new file mode 100644
+index 0000000..a73a0e0
+--- /dev/null
++++ b/examples/transcribe.rs
+@@ -0,0 +1,68 @@
++//! Transcribe many 16 kHz mono 16-bit WAV files, several at a time, with optional hints. For measurements.
++//! transcribe MODEL.tzf VAD.onnx LANG BEAM CLIPS.tsv(id, path) OUT.tsv(id, text) [HINTS.txt SCORE]
++//! transcribe --spell MODEL.tzf VAD.onnx LANG HINTS.txt
++use std::fs::read_to_string;
++use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
++use tinyasr::{Models, Transcription};
++
++fn wav(path: &str) -> Vec<f32> {
++    let b = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
++    let mut p = 12;
++    while p + 8 <= b.len() {
++        let n = u32::from_le_bytes(b[p + 4..p + 8].try_into().unwrap()) as usize;
++        if &b[p..p + 4] == b"data" {
++            return b[p + 8..(p + 8 + n).min(b.len())].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
++        }
++        p += 8 + n + (n & 1);
++    }
++    panic!("{path}: no audio")
++}
++
++fn main() {
++    let a: Vec<String> = std::env::args().skip(1).collect();
++    let lines = |p: &str| -> Vec<String> { read_to_string(p).unwrap().lines().filter(|l| !l.trim().is_empty()).map(String::from).collect() };
++    if a[0] == "--spell" {
++        let m = Models::load_file(&a[1], &a[2]).unwrap();
++        for l in lines(&a[4]) {
++            println!("{l}\t{}", m.spell(&a[3], &l).map_or("NONE".into(), |p| p.join(" ")));
++        }
++        return;
++    }
++    let m = Models::load_file(&a[0], &a[1]).unwrap();
++    let (beam, clips) = (a[3].parse().unwrap(), lines(&a[4]));
++    let hints = a.get(6).map(|p| lines(p)).unwrap_or_default();
++    let hints: Vec<&str> = hints.iter().map(|s| s.as_str()).collect();
++    let score: f32 = a.get(7).map_or(0.0, |s| s.parse().unwrap());
++    let next = AtomicUsize::new(0);
++    let t0 = std::time::Instant::now();
++    let mut out: Vec<(usize, String)> = std::thread::scope(|s| {
++        let ws: Vec<_> = (0..10)
++            .map(|_| {
++                s.spawn(|| {
++                    let mut got = Vec::new();
++                    while let Some(l) = clips.get(next.fetch_add(1, Relaxed)) {
++                        let i = clips.iter().position(|c| std::ptr::eq(c, l)).unwrap();
++                        let (id, path) = l.split_once('\t').unwrap();
++                        let mut f = Transcription::new(&m, &a[2], beam).unwrap();
++                        f.set_context_phrases(&hints, score);
++                        f.push(&wav(path));
++                        f.finish();
++                        let mut text = String::new();
++                        for w in f.by_ref().flatten() {
++                            if !text.is_empty() && !w.join {
++                                text.push(' ');
++                            }
++                            text.push_str(w.text.trim());
++                        }
++                        got.push((i, format!("{id}\t{text}\n")));
++                    }
++                    got
++                })
++            })
++            .collect();
++        ws.into_iter().flat_map(|w| w.join().unwrap()).collect()
++    });
++    out.sort();
++    std::fs::write(&a[5], out.into_iter().map(|o| o.1).collect::<String>()).unwrap();
++    eprintln!("{} clips in {:.1} s", clips.len(), t0.elapsed().as_secs_f32());
++}
+diff --git a/include/tinyasr.h b/include/tinyasr.h
+index 2e97db7..ee77dc3 100644
+--- a/include/tinyasr.h
++++ b/include/tinyasr.h
+@@ -147,9 +147,12 @@ const char *tinyasr_session_finish(tinyasr_session *s);
+ const char *tinyasr_session_lang(const tinyasr_session *s); /* the model's code for the session's language (valid while the models are loaded) */
+ /* Context biasing from raw text (any may be NULL/empty): chat/contact title (highest priority), chat description/bio,
+  * media caption. Common 1-piece words are filtered out automatically using the model's BPE vocabulary.
+- * score <= 0 uses the default (1.5). Passing all NULL/empty clears biasing. */
++ * score <= 0 uses the default (1.3). Passing all NULL/empty clears biasing. */
+ void tinyasr_session_set_context(tinyasr_session *s, const char *title, const char *description,
+                                  const char *caption, float score);
++/* Hints: names or phrases, one per line, however many (replaces the context above). For beam > 1 only. score: the bonus
++ * per token, <= 0 for the default. NULL or empty clears them. */
++void tinyasr_session_set_hints(tinyasr_session *s, const char *phrases, float score);
+ void tinyasr_session_free(tinyasr_session *s);
+ 
+ /* A recorded file, fed in chunks (16 kHz mono float; lang (exactly one), beam and err as for sessions): only the full-context pass,
+@@ -160,6 +163,7 @@ void tinyasr_session_free(tinyasr_session *s);
+ tinyasr_file *tinyasr_file_new(const tinyasr_models *m, const char *lang, uint32_t beam, char *err, size_t err_len);
+ void tinyasr_file_set_context(tinyasr_file *f, const char *title, const char *description,
+                               const char *caption, float score);
++void tinyasr_file_set_hints(tinyasr_file *f, const char *phrases, float score); /* as for sessions */
+ void tinyasr_file_push(tinyasr_file *f, const float *pcm, size_t n);
+ void tinyasr_file_finish(tinyasr_file *f);
+ const char *tinyasr_file_lang(const tinyasr_file *f);
+diff --git a/src/context.rs b/src/context.rs
+index b207410..e8b2537 100644
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -7,7 +7,7 @@
+ //! 3. Compiles the top phrases into a compact Aho-Corasick automaton over BPE token IDs with exact partial-match
+ //!    refund on failure fallback (Icefall / Sherpa-ONNX ContextGraph semantics).
+ 
+-use alloc::collections::VecDeque;
++use alloc::collections::{BTreeMap, VecDeque};
+ use alloc::string::String;
+ use alloc::vec::Vec;
+ 
+@@ -36,24 +36,24 @@ pub struct ContextGraph {
+ }
+ 
+ impl ContextGraph {
+-    /// Build a context graph from raw prioritized text sources `(text, weight)` using `pieces` and `allowed_ids`.
++    /// Build a context graph from raw prioritized text sources `(text, weight)` using `pieces` and `vocabs` (see [`BpeEncoder`]).
+     /// Returns `None` if no biasable phrases are extracted.
+-    pub fn from_sources(pieces: &[String], allowed_ids: &[u32], sources: &[(&str, f32)], score: f32) -> Option<Self> {
+-        let phrases = extract_phrases(pieces, allowed_ids, sources, MAX_PHRASES);
++    pub fn from_sources(pieces: &[String], vocabs: &[Vec<u32>], sources: &[(&str, f32)], score: f32) -> Option<Self> {
++        let phrases = extract_phrases(pieces, vocabs, sources, MAX_PHRASES);
+         if phrases.is_empty() {
+             return None;
+         }
+         let refs: Vec<&str> = phrases.iter().map(|s| s.as_str()).collect();
+-        Self::from_phrases(pieces, allowed_ids, &refs, score)
++        Self::from_phrases(pieces, vocabs, &refs, score)
+     }
+ 
+-    /// Build a context graph from explicit phrases using `pieces` and `allowed_ids`.
++    /// Build a context graph from explicit phrases using `pieces` and `vocabs` (see [`BpeEncoder`]).
+     /// Returns `None` if none of the phrases encode into >= 2 valid tokens.
+-    pub fn from_phrases(pieces: &[String], allowed_ids: &[u32], phrases: &[&str], score: f32) -> Option<Self> {
++    pub fn from_phrases(pieces: &[String], vocabs: &[Vec<u32>], phrases: &[&str], score: f32) -> Option<Self> {
+         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
+-        let bpe = BpeEncoder::new(pieces, allowed_ids);
++        let bpe = BpeEncoder::new(pieces, vocabs);
+         let mut seqs: Vec<Vec<u32>> = Vec::new();
+-        for &raw in phrases.iter().take(MAX_PHRASES * 2) {
++        for &raw in phrases {
+             let trimmed = raw.trim();
+             if trimmed.is_empty() {
+                 continue;
+@@ -71,7 +71,7 @@ impl ContextGraph {
+             }
+             for v in variants {
+                 if let Some(ids) = bpe.encode_phrase(&v) {
+-                    if ids.len() >= 2 && ids.len() <= 12 && !seqs.contains(&ids) {
++                    if ids.len() >= 2 && ids.len() <= 24 && !seqs.contains(&ids) {
+                         seqs.push(ids);
+                     }
+                 }
+@@ -90,7 +90,8 @@ impl ContextGraph {
+ 
+         // 1. Insert all sequences into trie.
+         for seq in seqs {
+-            if seq.is_empty() {
++            // a phrase that does not fit whole is left out: its first half alone must not earn a bonus
++            if seq.is_empty() || nodes.len() + seq.len() > u16::MAX as usize {
+                 continue;
+             }
+             let mut cur = 0usize;
+@@ -98,9 +99,6 @@ impl ContextGraph {
+                 if let Some(&(_, next)) = nodes[cur].edges.iter().find(|&&(t, _)| t == tok) {
+                     cur = next as usize;
+                 } else {
+-                    if nodes.len() >= u16::MAX as usize {
+-                        break;
+-                    }
+                     let next = nodes.len() as u16;
+                     nodes[cur].edges.push((tok, next));
+                     nodes.push(Node { edges: Vec::new(), fail: 0, pending: 0.0, output: 0.0 });
+@@ -223,83 +221,54 @@ fn find_edge(edges: &[(u32, u16)], tok: u32) -> Option<u16> {
+     }
+ }
+ 
+-/// Optimal SentencePiece BPE encoder (minimum pieces, tie-broken by lowest piece-ID sum = highest
+-/// training frequency) restricted to one language's allowed token IDs.
++/// Spells a word in the tokens the model itself writes: SentencePiece BPE, which joins, again and again, the two
++/// neighbours that make the piece with the lowest id (the earliest merge of its training). A spelling in any other
++/// tokens, even fewer, is one the model does not produce, and its bonus never applies.
+ struct BpeEncoder<'a> {
+-    pieces: &'a [String],
+-    allowed: Vec<u32>,
++    /// The vocabularies to spell in, in order: the first that has all of a word's characters is used.
++    vocabs: Vec<BTreeMap<&'a str, u32>>,
+     vocab_size: usize,
+ }
+ 
+ impl<'a> BpeEncoder<'a> {
+-    fn new(pieces: &'a [String], allowed_ids: &[u32]) -> Self {
+-        let mut allowed: Vec<u32> = allowed_ids
++    fn new(pieces: &'a [String], vocabs: &[Vec<u32>]) -> Self {
++        let vocabs = vocabs
+             .iter()
+-            .copied()
+-            .filter(|&id| {
+-                id != 0
+-                    && id != crate::text::EOU_TOKEN
+-                    && pieces.get(id as usize).is_some_and(|p| !p.is_empty() && !p.starts_with('<'))
++            .map(|ids| {
++                let mut map = BTreeMap::new();
++                for &id in ids {
++                    let Some(p) = pieces.get(id as usize) else { continue };
++                    if id != 0 && id != crate::text::EOU_TOKEN && !p.is_empty() && !p.starts_with('<') {
++                        let e = map.entry(p.as_str()).or_insert(id);
++                        *e = id.min(*e);
++                    }
++                }
++                map
+             })
+             .collect();
+-        allowed.sort_unstable();
+-        allowed.dedup();
+-        BpeEncoder { pieces, allowed, vocab_size: pieces.len().max(1) }
++        BpeEncoder { vocabs, vocab_size: pieces.len().max(1) }
+     }
+ 
+-    /// Encode a single word (prepends SentencePiece `▁`) using DP to find the minimum-piece,
+-    /// highest-frequency segmentation. Returns `None` if any byte cannot be covered.
++    /// Encode a single word (prepends SentencePiece `▁`). `None` if no vocabulary has all its characters.
+     fn encode_word(&self, word: &str) -> Option<Vec<u32>> {
+-        if word.is_empty() {
++        // merging takes the square of the length, and no name is this long
++        if word.is_empty() || word.len() > 256 {
+             return None;
+         }
+         let mut s = String::with_capacity(word.len() + 3);
+         s.push('▁');
+         s.push_str(word);
+-        let n = s.len();
+-        // dp[i] = (piece_count, piece_id_sum, prev_byte_pos, piece_id)
+-        let mut dp: Vec<(usize, u64, usize, u32)> = vec![(usize::MAX, u64::MAX, 0, 0); n + 1];
+-        dp[0] = (0, 0, 0, 0);
+-        for pos in 0..n {
+-            let (cnt, sum, _, _) = dp[pos];
+-            if cnt == usize::MAX {
+-                continue;
+-            }
+-            let Some(rem) = s.get(pos..) else {
+-                continue;
+-            };
+-            for &id in &self.allowed {
+-                let Some(p) = self.pieces.get(id as usize) else {
+-                    continue;
+-                };
+-                let plen = p.len();
+-                if plen == 0 || plen > rem.len() || !rem.starts_with(p.as_str()) {
+-                    continue;
+-                }
+-                let next = pos + plen;
+-                let ncnt = cnt + 1;
+-                let nsum = sum.saturating_add(id as u64);
+-                let cur = dp[next];
+-                if ncnt < cur.0 || (ncnt == cur.0 && nsum < cur.1) {
+-                    dp[next] = (ncnt, nsum, pos, id);
+-                }
+-            }
+-        }
+-        if dp[n].0 == usize::MAX {
+-            return None;
+-        }
+-        let mut out = Vec::with_capacity(dp[n].0);
+-        let mut cur = n;
+-        while cur > 0 {
+-            let (_, _, prev, id) = dp[cur];
+-            out.push(id);
+-            if prev >= cur {
+-                return None;
++        self.vocabs.iter().find_map(|v| {
++            // token k is s[cuts[k]..cuts[k + 1]]
++            let mut cuts: Vec<usize> = s.char_indices().map(|(i, _)| i).collect();
++            cuts.push(s.len());
++            loop {
++                let best = (1..cuts.len() - 1).filter_map(|k| v.get(&s[cuts[k - 1]..cuts[k + 1]]).map(|&id| (id, k))).min();
++                let Some((_, k)) = best else { break };
++                cuts.remove(k);
+             }
+-            cur = prev;
+-        }
+-        out.reverse();
+-        Some(out)
++            cuts.windows(2).map(|w| v.get(&s[w[0]..w[1]]).copied()).collect()
++        })
+     }
+ 
+     /// Encode a single word or multi-word phrase (space-separated).
+@@ -313,15 +282,19 @@ impl<'a> BpeEncoder<'a> {
+     }
+ }
+ 
++pub(crate) fn spell(pieces: &[String], vocabs: &[Vec<u32>], phrase: &str) -> Option<Vec<u32>> {
++    BpeEncoder::new(pieces, vocabs).encode_phrase(phrase)
++}
++
+ /// Extract the top rare / OOV words and title bigrams from prioritized raw text sources using the model's BPE vocab.
+ ///
+ /// Drops common words that encode to a single BPE token (meaning the model already knows them well),
+ /// URLs, emails, pure numbers, short (<3 char) tokens, and unpronounceable strings.
+-pub fn extract_phrases(pieces: &[String], allowed_ids: &[u32], sources: &[(&str, f32)], max_phrases: usize) -> Vec<String> {
++pub fn extract_phrases(pieces: &[String], vocabs: &[Vec<u32>], sources: &[(&str, f32)], max_phrases: usize) -> Vec<String> {
+     if max_phrases == 0 || sources.is_empty() || pieces.is_empty() {
+         return Vec::new();
+     }
+-    let bpe = BpeEncoder::new(pieces, allowed_ids);
++    let bpe = BpeEncoder::new(pieces, vocabs);
+     let mut best: Vec<(String, String, f32)> = Vec::new(); // (lower_key, display_form, score)
+ 
+     let mut add_cand = |key: String, display: String, score: f32| {
+@@ -522,14 +495,18 @@ mod tests {
+ 
+     #[test]
+     fn bpe_filter_drops_common_single_piece_words() {
+-        let pieces: Vec<String> = vec![
+-            "<blk>", "▁the", "▁channel", "▁official", "▁hello", "▁video",
+-            "▁t", "iny", "as", "r", "▁z", "ap", "<eou>", "form", "er",
+-        ]
+-        .into_iter()
+-        .map(String::from)
+-        .collect();
+-        let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
++        // as in a trained vocabulary, every piece comes after the shorter ones it is made from
++        let mut pieces = vec![String::from("<blk>")];
++        for p in ["▁the", "▁channel", "▁official", "▁hello", "▁video", "▁t", "iny", "as", "r", "▁z", "ap", "form", "er"] {
++            for (i, c) in p.char_indices() {
++                if pieces.len() == crate::text::EOU_TOKEN as usize {
++                    pieces.push("<eou>".into());
++                }
++                pieces.push(p[..i + c.len_utf8()].into());
++            }
++        }
++        pieces.extend("aefhilmnoprsty".chars().map(String::from));
++        let allowed = [(1..pieces.len() as u32).collect::<Vec<u32>>()];
+ 
+         let extracted = extract_phrases(
+             &pieces,
+@@ -553,7 +530,7 @@ mod tests {
+             .into_iter()
+             .map(String::from)
+             .collect();
+-        let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
++        let allowed = [(1..pieces.len() as u32).collect::<Vec<u32>>()];
+         let nasty = [
+             "",
+             " ",
+@@ -581,17 +558,24 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn dp_bpe_finds_minimum_piece_segmentation() {
+-        // Greedy longest-match on "Aviasales" would pick "▁Avia" + "s" + "a" + "l" + "e" + "s" (6 pieces),
+-        // or "▁Avias" + "a" + "l" + "e" + "s" (5 pieces), whereas DP finds "▁Avia" + "sales" (2 pieces)!
+-        let pieces: Vec<String> = vec![
+-            "<blk>", "▁Avias", "▁Avia", "sales", "a", "l", "e", "s",
+-        ]
+-        .into_iter()
+-        .map(String::from)
+-        .collect();
+-        let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
+-        let bpe = BpeEncoder::new(&pieces, &allowed);
+-        assert_eq!(bpe.encode_word("Aviasales"), Some(vec![2, 3]));
++    fn words_are_spelled_by_merges_in_the_first_vocabulary_that_can() {
++        // ids 1-4: a foreign block that could write "metf" in fewer pieces; 5-: the language's own, in merge order
++        let pieces: Vec<String> =
++            ["<blk>", "▁metf", "k", "or", "m", "▁m", "et", "▁", "m", "e", "t", "f", "<eou>", "o"].map(String::from).into();
++        let own: Vec<u32> = (5..pieces.len() as u32).collect();
++        let all: Vec<u32> = (1..pieces.len() as u32).collect();
++        let bpe = BpeEncoder::new(&pieces, &[own, all]);
++        assert_eq!(bpe.encode_word("metfo"), Some(vec![5, 6, 11, 13]));
++        assert_eq!(bpe.encode_word("ko"), Some(vec![7, 2, 13])); // no "k" of its own
++        assert_eq!(bpe.encode_word("mz"), None);
++        assert_eq!(bpe.encode_word(&"m".repeat(5000)), None);
++    }
++
++    #[test]
++    fn a_phrase_that_does_not_fit_is_left_out_whole() {
++        let long: Vec<Vec<u32>> = (0..3000).map(|i| (0..24).map(|k| (i * 24 + k) as u32 + 1).collect()).collect();
++        let cg = ContextGraph::from_token_seqs(&long, 80_000, 1.0);
++        assert!(cg.nodes.len() <= u16::MAX as usize);
++        assert!(cg.step(0, 1).0 != 0 && cg.step(0, 2999 * 24 + 1).0 == 0);
+     }
+ }
+diff --git a/src/ffi.rs b/src/ffi.rs
+index 4d4f8cc..54f5b1e 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -486,6 +486,16 @@ pub unsafe extern "C" fn tinyasr_session_set_context(
+     s.s.set_context(&sources, score);
+ }
+ 
++/// Hint a live session with a list of names or phrases, one per line (UTF-8), however many; it replaces any context set before.
++/// Only beam search (beam > 1) uses hints. `score`: the bonus per token (<= 0: the default). NULL or empty clears them.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_set_hints(s: *mut CSession, phrases: *const c_char, score: f32) {
++    // SAFETY: s is null or came from tinyasr_session_new; phrases is null or NUL-terminated.
++    if let Some(x) = unsafe { s.as_mut() } {
++        x.s.set_context_phrases(&lines(unsafe { text(phrases) }), score);
++    }
++}
++
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
+     if !s.is_null() {
+@@ -534,6 +544,16 @@ pub unsafe extern "C" fn tinyasr_file_set_context(
+     f.f.set_context(&sources, score);
+ }
+ 
++/// Hint a file transcription with a list of names or phrases, one per line (UTF-8), however many; it replaces any context set before.
++/// Only beam search (beam > 1) uses hints. `score`: the bonus per token (<= 0: the default). NULL or empty clears them.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_file_set_hints(f: *mut CFile, phrases: *const c_char, score: f32) {
++    // SAFETY: f is null or came from tinyasr_file_new; phrases is null or NUL-terminated.
++    if let Some(x) = unsafe { f.as_mut() } {
++        x.f.set_context_phrases(&lines(unsafe { text(phrases) }), score);
++    }
++}
++
+ /// Append `n` samples (16 kHz mono float) to the file transcription.
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn tinyasr_file_push(f: *mut CFile, pcm: *const f32, n: usize) {
+@@ -602,10 +622,24 @@ pub unsafe extern "C" fn tinyasr_file_free(f: *mut CFile) {
+     }
+ }
+ 
++/// The non-empty lines of a hint list.
++fn lines(s: &str) -> Vec<&str> {
++    s.lines().map(str::trim).filter(|l| !l.is_empty()).collect()
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn hints_are_split_by_line_and_null_is_harmless() {
++        assert_eq!(lines(" metformina\r\n\nácido fólico \n"), ["metformina", "ácido fólico"]);
++        unsafe {
++            tinyasr_session_set_hints(core::ptr::null_mut(), core::ptr::null(), 2.0);
++            tinyasr_file_set_hints(core::ptr::null_mut(), c"x".as_ptr(), 2.0);
++        }
++    }
++
+     #[test]
+     fn events_json_formats_floats_and_escapes() {
+         let ev = [
+diff --git a/src/lib.rs b/src/lib.rs
+index 1928d30..c26a70c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -225,6 +225,12 @@ impl Models {
+         r
+     }
+ 
++    /// The model's tokens for a hinted phrase, as text (for checks against the training tokenizer).
++    pub fn spell(&self, lang: &str, phrase: &str) -> Option<Vec<&str>> {
++        let ids = self.asr.spell(self.one_lang(lang).ok()?, phrase)?;
++        Some(ids.iter().map(|&i| self.asr.pieces[i as usize].as_str()).collect())
++    }
++
+     /// The languages of the recognizer: the codes its file names, in its order. A recognition takes one of them; to
+     /// find out which, hand them to tinylid ([`lid::Model::detect`]).
+     pub fn langs(&self) -> Vec<&str> {
+diff --git a/src/model.rs b/src/model.rs
+index d9b2588..7f90bf8 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -1344,6 +1344,8 @@ pub struct Model {
+     pub left: usize,
+     pub chunk: usize,
+     pub pieces: Vec<String>,
++    /// Token ids: how many all languages share, then how many each has of its own.
++    blocks: (u32, u32),
+     /// The languages, in the model's order (its lang_embed rows and output blocks).
+     pub langs: Vec<LangInfo>,
+     /// VAD speech hysteresis thresholds: speech starts above `vad_on` and ends at or below `vad_off` (TZF7: "vad_on" /
+@@ -1785,6 +1787,7 @@ impl Model {
+             left,
+             chunk,
+             pieces: core::mem::take(&mut w.pieces),
++            blocks: (shared, size),
+             langs,
+             vad_on,
+             vad_off,
+@@ -2123,14 +2126,26 @@ impl Model {
+ 
+     /// Build a per-language context biasing graph from raw prioritized text sources `(text, weight)`.
+     pub fn build_context(&self, lang: usize, sources: &[(&str, f32)], score: f32) -> Option<crate::context::ContextGraph> {
+-        let (_, ids) = self.joiner.out.get(lang)?;
+-        crate::context::ContextGraph::from_sources(&self.pieces, ids, sources, score)
++        crate::context::ContextGraph::from_sources(&self.pieces, &self.spelling(lang)?, sources, score)
+     }
+ 
+     /// Build a per-language context biasing graph from explicit hotword phrases.
+     pub fn build_context_phrases(&self, lang: usize, phrases: &[&str], score: f32) -> Option<crate::context::ContextGraph> {
++        crate::context::ContextGraph::from_phrases(&self.pieces, &self.spelling(lang)?, phrases, score)
++    }
++
++    /// The vocabularies a language's words are spelled in: its own block with the shared one, as in training; then
++    /// everything it may write, for characters its own block lacks.
++    fn spelling(&self, lang: usize) -> Option<[Vec<u32>; 2]> {
+         let (_, ids) = self.joiner.out.get(lang)?;
+-        crate::context::ContextGraph::from_phrases(&self.pieces, ids, phrases, score)
++        let (shared, size) = self.blocks;
++        let own = shared + lang as u32 * size..shared + (lang as u32 + 1) * size;
++        Some([ids.iter().copied().filter(|id| *id < shared || own.contains(id)).collect(), ids.clone()])
++    }
++
++    /// The tokens a phrase is hinted as.
++    pub fn spell(&self, lang: usize, phrase: &str) -> Option<Vec<u32>> {
++        crate::context::spell(&self.pieces, &self.spelling(lang)?, phrase)
+     }
+ 
+     /// modified_beam_search (icefall beam_search.py): per frame, every hypothesis is extended by its log-softmax over the

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-PT">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gravação de frases</title>
+<style>
+:root { color-scheme: light dark; --line: light-dark(#d5d9de, #3a4048); --soft: light-dark(#f4f6f8, #1d2126); --accent: light-dark(#0b6b50, #4cc29a); --bad: light-dark(#b3261e, #ff8a80); }
+* { box-sizing: border-box }
+body { margin: 0 auto; max-width: 760px; padding: 24px 20px 48px; font: 17px/1.5 system-ui, sans-serif; background: light-dark(#fff, #14171a); color: light-dark(#1a1d21, #e8eaed) }
+h1 { font-size: 22px; margin: 0 0 12px }
+[hidden] { display: none !important }
+button { font: inherit; padding: 10px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: inherit; cursor: pointer }
+button:disabled { opacity: .45; cursor: default }
+button.main { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #06251a); font-weight: 600; min-width: 190px }
+button.main.on { background: var(--bad); border-color: var(--bad) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+input { font: inherit; padding: 10px; width: 90px; text-transform: uppercase; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit }
+#sentence { font-size: clamp(24px, 4.6vw, 34px); line-height: 1.35; min-height: 5.4em; display: flex; align-items: center; margin: 20px 0; padding: 20px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft) }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+.level { height: 8px; margin: 16px 0; border-radius: 4px; background: var(--line); overflow: hidden }
+.level i { display: block; height: 100%; width: 0; background: var(--accent) }
+#msg { min-height: 1.6em; margin: 14px 0 0 } #msg.bad { color: var(--bad); font-weight: 600 }
+select { font: inherit; padding: 10px; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: inherit }
+#mics label { display: block; margin-top: 18px }
+small { opacity: .75 } audio { height: 40px; max-width: 100% } kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font-size: .85em }
+</style>
+<body>
+<section id="intro">
+  <h1>Gravação de frases</h1>
+  <ul>
+    <li>Leia cada frase <b>como a ditaria numa consulta</b>, ao seu ritmo normal.</li>
+    <li><b>Não diga a pontuação.</b> Leia os números e as unidades por extenso: “1,5 mg” é “um vírgula cinco miligramas”.</li>
+    <li>Diga os nomes dos medicamentos como costuma dizê-los.</li>
+    <li>Se se enganar, grave a frase outra vez. Pode parar e continuar noutro dia.</li>
+    <li>Se tiver dois microfones ligados, pode gravar com os dois ao mesmo tempo.</li>
+  </ul>
+  <p>As frases são inventadas. As gravações ficam <b>só neste computador</b>.</p>
+  <form id="start" class="row"><label>Código de quem lê, sem nomes: <input id="who" value="A01" maxlength="3" pattern="[A-Za-z][0-9]{2}" title="Uma letra e dois algarismos, por exemplo A01" required autocomplete="off"></label>
+  <button class="main">Começar</button></form>
+</section>
+<section id="mics" hidden>
+  <h1>Microfones</h1>
+  <p>Fale e veja se a barra se mexe. Com dois microfones, lê cada frase uma vez e ficam duas gravações.</p>
+  <label>Microfone 1<select id="mic1"></select></label><div class="level" id="test1"><i></i></div>
+  <label>Microfone 2<select id="mic2"></select></label><div class="level" id="test2"><i></i></div>
+  <button class="main" id="ready">Continuar</button>
+</section>
+<section id="work" hidden>
+  <div class="row" style="justify-content:space-between"><b id="count"></b><small id="total"></small></div>
+  <div id="sentence" aria-live="polite"></div>
+  <div class="row"><button id="rec" class="main">Gravar</button><button id="prev">Anterior</button><button id="next">Seguinte</button><audio id="play1" controls hidden></audio><audio id="play2" controls hidden></audio></div>
+  <div class="level" id="level1"><i></i></div><div class="level" id="level2"><i></i></div>
+  <small><kbd>Espaço</kbd> grava e para · <kbd>→</kbd> seguinte · <kbd>←</kbd> anterior</small>
+</section>
+<p id="msg" role="status"></p>
+<script>
+const $ = id => document.getElementById(id);
+let sentences = [], done = new Set(), at = 0, who = "", ctx, mics = [], state = "idle", limit;
+const say = (t, bad) => { $("msg").textContent = t; $("msg").className = bad ? "bad" : ""; };
+
+// Same as the TinyASR demo page: the browser's normal microphone processing, so the clips sound like real use
+const tap = `registerProcessor("tap", class extends AudioWorkletProcessor { process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice()); return true; } })`;
+async function openMic(n) {  // n is 1 or 2; the choice in the list may be "none" for the second
+  mics[n - 1]?.stop(); mics[n - 1] = undefined;
+  const id = $("mic" + n).value;
+  if (!id) return;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id } } });
+  const mic = { n, peak: 0, chunks: null }, node = new AudioWorkletNode(ctx, "tap", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
+  const from = ctx.createMediaStreamSource(stream);
+  mic.stop = () => { track.onended = null; from.disconnect(); stream.getTracks().forEach(t => t.stop()); };
+  from.connect(node);
+  node.port.onmessage = e => {
+    let m = 0; for (const v of e.data) m = Math.max(m, Math.abs(v));
+    mic.peak = Math.max(m, mic.peak * .97);
+    if (mic.chunks) { mic.chunks.push(e.data); mic.chunks.peak = Math.max(mic.chunks.peak, m); }
+  };
+  const track = stream.getAudioTracks()[0];
+  track.onended = () => { mics.forEach(m => m && (m.chunks = null)); clearTimeout(limit); state = "idle"; show(); say(`O microfone ${n} foi desligado. Recarregue a página.`, true); };
+  mics[n - 1] = mic;
+}
+function draw() {
+  for (const n of [1, 2]) for (const id of ["test", "level"]) $(id + n).firstElementChild.style.width = Math.min(100, Math.sqrt(mics[n - 1]?.peak || 0) * 100) + "%";
+  requestAnimationFrame(draw);
+}
+const used = () => mics.filter(Boolean);
+async function chooseMics() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });  // the names are hidden until access is given
+  const main = stream.getAudioTracks()[0].getSettings().deviceId;
+  const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput");
+  const list = all.filter(d => !["default", "communications"].includes(d.deviceId));
+  stream.getTracks().forEach(t => t.stop());
+  ctx = new AudioContext(); await ctx.resume();
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([tap], { type: "text/javascript" })));
+  const real = list.find(d => d.deviceId === main) || list.find(d => d.groupId === all.find(a => a.deviceId === main)?.groupId) || list[0];
+  for (const n of [1, 2]) $("mic" + n).replaceChildren(...(n === 2 ? [new Option("Nenhum", "")] : []), ...list.map((d, i) => new Option(d.label || `Microfone ${i + 1}`, d.deviceId)));
+  $("mic1").value = real.deviceId;
+  $("mic2").value = list.find(d => d.groupId !== real.groupId)?.deviceId || "";
+  for (const n of [1, 2]) $("mic" + n).onchange = () => openMic(n).then(() => say(""), () => say(`Não foi possível abrir o microfone ${n}.`, true));
+  await openMic(1);
+  await openMic(2).catch(() => { $("mic2").value = ""; say("O segundo microfone não abriu. Escolha outro ou continue só com um.", true); });
+  draw();
+}
+
+async function toWav(parts) {
+  const n = parts.reduce((s, p) => s + p.length, 0), all = new Float32Array(n);
+  let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  const off = new OfflineAudioContext(1, Math.ceil(n * 16000 / ctx.sampleRate), 16000), buf = off.createBuffer(1, n, ctx.sampleRate);
+  buf.copyToChannel(all, 0);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const x = (await off.startRendering()).getChannelData(0), v = new DataView(new ArrayBuffer(44 + 2 * x.length));
+  const text = (p, s) => [...s].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
+  text(0, "RIFF"); v.setUint32(4, 36 + 2 * x.length, true); text(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  text(36, "data"); v.setUint32(40, 2 * x.length, true);
+  for (let i = 0; i < x.length; i++) v.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, x[i])) * 32767, true);
+  return new Blob([v], { type: "audio/wav" });
+}
+
+function show() {
+  $("sentence").textContent = sentences[at];
+  $("count").textContent = `Frase ${at + 1} de ${sentences.length}${done.has(at + 1) ? " · gravada" : ""}`;
+  $("total").textContent = `${done.size} gravadas`;
+  $("rec").textContent = state === "rec" ? "Parar" : state === "save" ? "A guardar…" : done.has(at + 1) ? "Gravar outra vez" : "Gravar";
+  $("rec").classList.toggle("on", state === "rec");
+  $("rec").disabled = state === "save"; $("prev").disabled = state !== "idle" || !at; $("next").disabled = state !== "idle" || at === sentences.length - 1;
+}
+function go(to) { if (state !== "idle" || to < 0 || to >= sentences.length) return; at = to; quiet(); say(""); show(); }
+
+const quiet = () => [1, 2].forEach(n => { $("play" + n).pause(); $("play" + n).hidden = true; });
+async function toggle() {
+  if (state === "save") return;
+  if (state === "idle") {
+    await ctx.resume(); quiet();
+    for (const m of used()) { m.chunks = []; m.chunks.peak = 0; }
+    state = "rec"; say("A gravar. Fale agora."); show();
+    limit = setTimeout(toggle, 55000); return;
+  }
+  clearTimeout(limit); state = "save"; show();
+  await new Promise(r => setTimeout(r, 250));  // keep the end of the last word
+  const takes = used().map(m => ({ n: m.n, parts: m.chunks })); for (const m of used()) m.chunks = null;
+  const name = n => takes.length > 1 ? ` no microfone ${n}` : "";
+  try {
+    for (const t of takes) {
+      if (!t.parts?.length || t.parts.peak < (t.n === 1 ? .02 : .004)) throw new Error(`Quase não se ouve nada${name(t.n)}. Verifique o microfone e grave outra vez.`);
+      t.wav = await toWav(t.parts);
+      if (t.wav.size < 44 + 32000 * .3) throw new Error("A gravação ficou demasiado curta. Grave outra vez.");
+    }
+    for (const t of takes) {
+      const r = await fetch(`/api/clip/${who}/${at + 1}${t.n === 2 ? "/mic2" : ""}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: t.wav }).catch(() => null);
+      if (!r?.ok) throw new Error("Não foi possível guardar. Confirme que o programa ainda está aberto e grave outra vez.");
+    }
+    done = new Set((await (await fetch(`/api/state?speaker=${who}&mics=${takes.length}`)).json()).done);
+    for (const t of takes) { const p = $("play" + t.n); URL.revokeObjectURL(p.src); p.src = URL.createObjectURL(t.wav); p.hidden = false; }
+    const loud = takes.find(t => t.parts.peak > .99);
+    if (loud) say(`Guardada, mas o som está demasiado alto${name(loud.n)}. Afaste-se um pouco e grave outra vez.`, true);
+    else say(done.size === sentences.length ? "Guardada. Todas as frases estão gravadas, obrigado!" : "Guardada. Ouça, ou carregue em → para continuar.");
+  } catch (e) { say(e.message, true); }
+  state = "idle"; show();
+}
+
+$("start").onsubmit = async e => {
+  e.preventDefault(); say("A pedir acesso ao microfone…");
+  who = $("who").value.toUpperCase();
+  try {
+    if (!ctx) await chooseMics();
+    $("intro").hidden = true; $("mics").hidden = false; if (!$("msg").classList.contains("bad")) say(""); $("ready").focus();
+  } catch (err) {
+    return say(err.name === "NotAllowedError" ? "O acesso ao microfone foi recusado. Autorize-o nas definições do browser." :
+      err.name === "NotFoundError" ? "Não foi encontrado nenhum microfone." : `Não foi possível começar: ${err.message}`, true);
+  }
+};
+$("ready").onclick = async () => {
+  if (mics[1] && $("mic1").value === $("mic2").value) return say("Escolha dois microfones diferentes, ou “Nenhum” no segundo.", true);
+  if (!mics[0]) return say("O microfone 1 não está a funcionar. Escolha outro.", true);
+  try {
+    const s = await (await fetch(`/api/state?speaker=${who}&mics=${used().length}`)).json();
+    sentences = s.sentences; done = new Set(s.done);
+  } catch { return say("Não foi possível falar com o programa. Confirme que ainda está aberto.", true); }
+  at = Math.max(0, sentences.findIndex((_, i) => !done.has(i + 1)));
+  $("level2").hidden = !mics[1];
+  $("mics").hidden = true; $("work").hidden = false; say(""); show(); $("rec").focus();
+};
+$("rec").onclick = toggle; $("prev").onclick = () => go(at - 1); $("next").onclick = () => go(at + 1);
+addEventListener("keydown", e => {
+  if ($("work").hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === "Space") { e.preventDefault(); document.activeElement?.blur(); toggle(); }
+  if (e.target.tagName === "AUDIO") return;
+  if (e.key === "ArrowRight") go(at + 1);
+  if (e.key === "ArrowLeft") go(at - 1);
+});
+addEventListener("keyup", e => { if (e.code === "Space" && !$("work").hidden) e.preventDefault(); });
+</script>
+</body>
+</html>

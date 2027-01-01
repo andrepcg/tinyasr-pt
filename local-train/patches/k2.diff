@@ -1,0 +1,28 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9d2eb41..7cd3be9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -252,7 +252,7 @@ if(K2_WITH_CUDA)
+   # https://www.myzhar.com/blog/tutorials/tutorial-nvidia-gpu-cuda-compute-capability/
+   set(K2_COMPUTE_ARCH_CANDIDATES 35 50 60 61 70 75)
+   if(CUDA_VERSION VERSION_GREATER "11.0")
+-      list(APPEND K2_COMPUTE_ARCH_CANDIDATES 80 86)
++      list(APPEND K2_COMPUTE_ARCH_CANDIDATES 80 86 89)
+       if(WIN32)
+         # To fix the following warning from PyTorch:
+         # c10/util/TypeCast.h(39): warning : calling a constexpr __host__ function from a
+diff --git a/k2/csrc/CMakeLists.txt b/k2/csrc/CMakeLists.txt
+index 5b0442a..0944975 100644
+--- a/k2/csrc/CMakeLists.txt
++++ b/k2/csrc/CMakeLists.txt
+@@ -137,7 +137,9 @@ if(K2_USE_PYTORCH)
+     #
+     message(STATUS "TORCH_DIR: ${TORCH_DIR}") # TORCH_DIR is defined in cmake/torch.cmake
+     # target_link_libraries(context PUBLIC D:/software/anaconda3/envs/py38/Lib/site-packages/torch/lib/*.lib)
+-    target_link_libraries(context PUBLIC ${TORCH_DIR}/lib/*.lib)
++    foreach(l IN ITEMS c10 c10_cuda torch torch_cpu torch_cuda torch_python)
++      target_link_libraries(context PUBLIC ${TORCH_DIR}/lib/${l}.lib)
++    endforeach()
+     target_include_directories(context PUBLIC ${TORCH_DIR}/include)
+     target_include_directories(context PUBLIC ${TORCH_DIR}/include/torch/csrc/api/include)
+   endif()

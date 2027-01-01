@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.patch -text
+*.diff -text
+*.wasm binary
+*.gz binary
+*.bat eol=crlf

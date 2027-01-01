@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="TinyASR-PT turns spoken European Portuguese into text inside the browser, without sending the sound anywhere.">
+<link rel="canonical" href="https://tinyasr-pt.andrepcg.ovh/en">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TinyASR-PT">
+<meta property="og:title" content="European Portuguese dictation, inside your browser">
+<meta property="og:description" content="TinyASR-PT writes down what you say, including medicine names and doses. The sound and the text are never sent anywhere.">
+<meta property="og:url" content="https://tinyasr-pt.andrepcg.ovh/en">
+<meta property="og:locale" content="en_GB">
+<meta property="og:locale:alternate" content="pt_PT">
+<meta property="og:image" content="https://tinyasr-pt.andrepcg.ovh/og-en.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A ruled sheet with a dictated sentence in Portuguese and its dose underlined in red, to confirm">
+<meta name="twitter:card" content="summary_large_image">
+<title>TinyASR-PT: European Portuguese dictation in the browser</title>
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" hreflang="pt-PT" href="index.html">
+<body>
+<a class="skip" href="#demo">Skip to the demo</a>
+<header class="top">
+  <a class="name" href="en.html">TinyASR-PT</a>
+  <nav aria-label="Sections"><a href="#comparacao">Comparison</a><a href="#limites">Limits</a><a href="#treino">Training</a></nav>
+  <a class="lang" href="index.html" lang="pt-PT" hreflang="pt-PT">Português</a>
+</header>
+
+<main>
+<section class="hero">
+  <div class="lead">
+    <h1>European Portuguese dictation, inside your browser</h1>
+    <p><span class="nb">TinyASR-PT</span> turns what you say into text, including medicine names and doses. Recognition runs on your device: the sound and the text are never sent.</p>
+    <p class="try">Try saying: <q lang="pt-PT">Tomar paracetamol de 500 miligramas, de oito em oito horas, durante três dias.</q></p>
+  </div>
+
+  <div class="sheet" id="demo" role="region" aria-label="Dictation demo">
+    <button id="go" class="main" type="button">Load the demo</button>
+    <canvas id="trace" aria-hidden="true"></canvas>
+    <progress id="bar" max="1" hidden aria-label="Model download"></progress>
+    <p id="msg" role="status"></p>
+    <div class="lines" id="drop">
+      <p id="text" lang="pt-PT"><span id="final" aria-live="polite"></span> <span id="preview" aria-hidden="true"></span></p>
+      <p id="empty">The text appears here.</p>
+    </div>
+    <p class="key"><mark>Underlined</mark>: a name or number to confirm. <i>Grey</i>: an unfinished sentence.</p>
+    <div class="row">
+      <button id="pick" type="button" disabled>Open an audio file</button><input type="file" id="file" accept="audio/*,video/*" hidden>
+      <button id="copy" type="button" disabled>Copy</button>
+      <button id="clear" type="button" disabled>Clear</button>
+    </div>
+    <p id="speed"></p>
+  </div>
+</section>
+
+<section id="comparacao">
+  <h2>Comparison with other models</h2>
+  <p>Wrong words per hundred: lower is better. Every model heard the same clips. The best one in each test weighs several gigabytes. <span class="nb">TinyASR-PT</span> is made to fit in a web page.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Comparison table"><table id="table"></table></div>
+  <dl id="tests"></dl>
+  <h3>Medicine names and doses</h3>
+  <p>102 sentences with medicines, read by one person: 118 names and 63 doses. Here, higher is better.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Medicine names table"><table>
+    <thead><tr><th scope="col">Model</th><th scope="col" class="n">Names right</th><th scope="col" class="n">Names right in noise</th><th scope="col" class="n">Doses right</th></tr></thead>
+    <tbody>
+    <tr class="ours"><th scope="row"><span class="nb">TinyASR-PT</span><small>with its list of medicines</small></th><td class="n" data-val="medicines.0.names">–</td><td class="n" data-val="medicines.0.noisy">–</td><td class="n" data-val="medicines.0.doses">–</td></tr>
+    <tr class="ours"><th scope="row"><span class="nb">TinyASR-PT</span><small>without the list</small></th><td class="n" data-val="medicines.1.names">–</td><td class="n" data-val="medicines.1.noisy">–</td><td class="n" data-val="medicines.1.doses">–</td></tr>
+    <tr><th scope="row">Cohere Transcribe 2</th><td class="n" data-val="medicines.2.names">–</td><td class="n" data-val="medicines.2.noisy">–</td><td class="n" data-val="medicines.2.doses">–</td></tr>
+    <tr><th scope="row">Whisper large v3</th><td class="n" data-val="medicines.3.names">–</td><td class="n" data-val="medicines.3.noisy">–</td><td class="n" data-val="medicines.3.doses">–</td></tr>
+    <tr><th scope="row">Whisper EP-X</th><td class="n" data-val="medicines.4.names">–</td><td class="n" data-val="medicines.4.noisy">–</td><td class="n" data-val="medicines.4.doses">–</td></tr>
+    <tr><th scope="row">Cohere 2 nano</th><td class="n" data-val="medicines.5.names">–</td><td class="n" data-val="medicines.5.noisy">–</td><td class="n" data-val="medicines.5.doses">–</td></tr>
+    <tr><th scope="row">TinyASR<small>the model we started from</small></th><td class="n" data-val="medicines.6.names">–</td><td class="n" data-val="medicines.6.noisy">–</td><td class="n" data-val="medicines.6.doses">–</td></tr>
+    </tbody>
+  </table></div>
+  <h3>How to read these numbers</h3>
+  <ul>
+    <li><span class="nb">TinyASR-PT</span> has an advantage: we used these tests many times to choose the version, the interviews above all, and its training included other parliament speeches. Our numbers are therefore a little optimistic.</li>
+    <li>Whisper has an advantage on the videos: the reference text comes from passages where Whisper and another model agreed.</li>
+    <li>Whisper EP-X was trained on one of the two collections the interviews come from.</li>
+    <li>On medicines, only <span class="nb">TinyASR-PT</span> has a list, and the list includes the names in the test. Without it, it gets <b data-val="values.unseen">–</b> of the 31 names that were not in its training; the other models, except the original, get between <b data-val="values.unseen_low">–</b> and <b data-val="values.unseen_high">–</b>.</li>
+    <li>Bem-te-vi, Vosk and Moonshine are small models made for Portuguese. Bem-te-vi was trained on Brazilian Portuguese and Vosk mostly so, which puts them at a disadvantage here. We may have missed others.</li>
+    <li>The medicine sentences come from one person and were also used to choose this version. It still has to be tested with other voices.</li>
+  </ul>
+</section>
+
+<section id="limites">
+  <h2>Where it fails</h2>
+  <div class="limits">
+    <div><h3>Difficult conversation</h3><p>In spontaneous interviews, many of them old recordings, it gets <b data-val="values.interviews">–</b>% of the words wrong. When it can't make something out, it also skips words.</p></div>
+    <div><h3>Doses and units</h3><p>In noise it can write a wrong dose. Numbers the model is unsure of are underlined, but some wrong doses get no underline. Always check names and doses.</p></div>
+    <div><h3>Clinical use</h3><p>It turns speech into text and does not check doses or interactions. It must not be used to decide a diagnosis or a treatment, and the person who dictated has to review the text.</p></div>
+    <div><h3>Phones</h3><p>It is meant to run on phones too, but its speed has not been measured on real ones yet.</p></div>
+  </div>
+</section>
+
+<section id="treino">
+  <h2>What it learned from</h2>
+  <p>We started from TinyASR, an open model for many languages, and improved it with personally collected data in European Portuguese and two public collections: <a href="https://huggingface.co/datasets/inesc-id/FalAR" rel="noreferrer">FalAR</a>, by INESC-ID (CC BY 4.0), and the European part of <a href="https://huggingface.co/datasets/freds0/TAGARELA" rel="noreferrer">TAGARELA</a> (CC BY-NC-SA 4.0).</p>
+</section>
+
+<section id="ligacoes">
+  <h2>Paper, model and code</h2>
+  <dl class="links">
+    <div><dt>Paper</dt><dd>In preparation</dd></div>
+    <div><dt>Model</dt><dd>Free to use, not commercially. It is part of this page; a separate download is in preparation</dd></div>
+    <div><dt>Code</dt><dd>Not published yet</dd></div>
+    <div><dt>Licence</dt><dd><a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" rel="noreferrer">CC BY-NC-SA 4.0</a> for the model: you may use and adapt it, with credit and under the same licence. You may not sell it or use it commercially</dd></div>
+  </dl>
+  <p>Built on <a href="https://github.com/dkaraush/tinyasr" rel="noreferrer">TinyASR</a>, published under the Apache-2.0 licence. Voice detection is by <a href="https://github.com/snakers4/silero-vad" rel="noreferrer">Silero VAD</a>, under the MIT licence. <a href="licenses.txt">Licence texts</a>.</p>
+  <p>The page uses no cookies or statistics. A project by <a href="https://andrepcg.ovh">André Perdigão</a>.</p>
+</section>
+</main>
+<script type="module" src="site.mjs"></script>
+</html>

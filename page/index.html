@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-PT">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ditado</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<header>
+  <h1>Ditado</h1>
+  <p>Fale para o microfone ou escolha um ficheiro de áudio. O som e o texto ficam neste computador e nada é guardado.</p>
+</header>
+
+<label class="field" for="mic">Microfone
+  <select id="mic"><option value="">Predefinido</option></select>
+</label>
+<label class="switch"><input type="checkbox" id="safe" role="switch" checked>
+  <span>Modo seguro<small>Usa a lista de medicamentos e só escreve um nome quando ele soa ao que foi dito.</small></span>
+</label>
+
+<button id="go" class="main" disabled>A carregar…</button>
+<div class="level" aria-hidden="true"><meter id="level" min="0" max="1" value="0"></meter></div>
+<p id="msg" role="status"></p>
+
+<main id="drop">
+  <p id="text" aria-live="polite"><span id="final"></span> <span id="preview" aria-hidden="true"></span></p>
+  <p id="empty">O texto aparece aqui.</p>
+</main>
+<p class="key"><span class="grey">A cinzento</span>: frase por acabar, ainda pode mudar. <span class="grey">…</span> marca um possível medicamento por confirmar. <mark>Sublinhado</mark>: nome ou número por confirmar.</p>
+
+<div class="row">
+  <button id="pick" disabled>Escolher ficheiro de áudio</button><input type="file" id="file" accept="audio/*,video/*" hidden>
+  <button id="copy" disabled>Copiar texto</button>
+  <button id="clear" disabled>Limpar</button>
+</div>
+<p class="warn">Confirme sempre os nomes e as doses: o modelo ainda troca unidades, por exemplo mg por mcg ou ml.</p>
+<footer id="info"></footer>
+<script type="module" src="app.mjs"></script>

@@ -1,0 +1,381 @@
+name,type,substance,priority,group
+acetato de ulipristal,substance,acetato de ulipristal,Rever,core
+acetilcisteína,substance,acetilcisteína,Alta,core
+aciclovir,substance,aciclovir,Média,core
+adapaleno,substance,adapaleno,Rever,core
+Aerius,brand,desloratadina,Média,core
+albendazol,substance,albendazol,Rever,core
+Aldactone,brand,espironolactona,Rever,core
+alopurinol,substance,alopurinol,Rever,core
+alprazolam,substance,alprazolam,Alta,core
+ambroxol,substance,ambroxol,Rever,core
+amiodarona,substance,amiodarona,Rever,core
+amitriptilina,substance,amitriptilina,Alta,core
+amlodipina,substance,amlodipina,Alta,core
+amoxicilina,substance,amoxicilina,Alta,core
+Anoro,brand,umeclidínio + vilanterol,Média,core
+apixabano,substance,apixabano,Rever,core
+Arcoxia,brand,etoricoxib,Rever,core
+aripiprazol,substance,aripiprazol,Rever,core
+Aspirina,brand,ácido acetilsalicílico,Alta,core
+Atarax,brand,hidroxizina,Rever,core
+atenolol,substance,atenolol,Rever,core
+atorvastatina,substance,atorvastatina,Alta,core
+Atrovent,brand,ipratrópio,Média,core
+Augmentin,brand,amoxicilina + ácido clavulânico,Rever,core
+Avodart,brand,dutasterida,Rever,core
+Azalia,brand,desogestrel,Alta,core
+azilsartan,substance,azilsartan,Alta,core
+azitromicina,substance,azitromicina,Alta,core
+Bactrim,brand,sulfametoxazol + trimetoprim,Rever,core
+Ben-u-ron,brand,paracetamol,Alta,core
+benzilpenicilina benzatínica,substance,benzilpenicilina benzatínica,Alta,core
+beta-histina,substance,beta-histina,Rever,core
+Betadine,brand,iodopovidona,Média,core
+betametasona,substance,betametasona,Rever,core
+Betaserc,brand,beta-histina,Rever,core
+Betmiga,brand,mirabegrom,Rever,core
+Bexsero,brand,vacina meningocócica B,Rever,core
+bilastina,substance,bilastina,Alta,core
+bisacodilo,substance,bisacodilo,Média,core
+bisoprolol,substance,bisoprolol,Alta,core
+Boostrix,brand,"vacina tétano, difteria e tosse convulsa",Rever,core
+Brintellix,brand,vortioxetina,Rever,core
+bromazepam,substance,bromazepam,Média,core
+Brufen,brand,ibuprofeno,Alta,core
+budesonida,substance,budesonida,Alta,core
+bupropiom,substance,bupropiom,Média,core
+Buscopan,brand,butilescopolamina,Rever,core
+butilescopolamina,substance,butilescopolamina,Rever,core
+candesartan,substance,candesartan,Alta,core
+Canesten,brand,clotrimazol,Rever,core
+carbamazepina,substance,carbamazepina,Rever,core
+carbidopa,substance,carbidopa,Rever,core
+carbocisteína,substance,carbocisteína,Rever,core
+carbonato de cálcio,substance,carbonato de cálcio,Rever,core
+Cartia,brand,ácido acetilsalicílico,Rever,core
+carvedilol,substance,carvedilol,Rever,core
+cefixima,substance,cefixima,Alta,core
+ceftriaxona,substance,ceftriaxona,Alta,core
+cefuroxima,substance,cefuroxima,Alta,core
+celecoxib,substance,celecoxib,Média,core
+Cerazette,brand,desogestrel,Rever,core
+cetirizina,substance,cetirizina,Média,core
+cetoconazol,substance,cetoconazol,Rever,core
+Cialis,brand,tadalafil,Rever,core
+cianocobalamina,substance,cianocobalamina,Rever,core
+ciclobenzaprina,substance,ciclobenzaprina,Média,core
+Cipralex,brand,escitalopram,Rever,core
+ciprofloxacina,substance,ciprofloxacina,Alta,core
+citalopram,substance,citalopram,Média,core
+claritromicina,substance,claritromicina,Alta,core
+Clavamox,brand,amoxicilina + ácido clavulânico,Rever,core
+clindamicina,substance,clindamicina,Alta,core
+clobetasol,substance,clobetasol,Rever,core
+clonazepam,substance,clonazepam,Rever,core
+clopidogrel,substance,clopidogrel,Rever,core
+cloranfenicol,substance,cloranfenicol,Alta,core
+clorotalidona,substance,clorotalidona,Alta,core
+clotrimazol,substance,clotrimazol,Alta,core
+codeína,substance,codeína,Média,core
+colecalciferol,substance,colecalciferol,Rever,core
+colquicina,substance,colquicina,Média,core
+Concor,brand,bisoprolol,Rever,core
+cotrimoxazol,substance,cotrimoxazol,Alta,core
+Coversyl,brand,perindopril,Rever,core
+Crestor,brand,rosuvastatina,Rever,core
+Cymbalta,brand,duloxetina,Rever,core
+dabigatrano,substance,dabigatrano,Rever,core
+Daflon,brand,diosmina + hesperidina,Média,core
+dapagliflozina,substance,dapagliflozina,Alta,core
+deflazacorte,substance,deflazacorte,Rever,core
+denosumab,substance,denosumab,Rever,core
+Depakine,brand,ácido valproico,Rever,core
+desloratadina,substance,desloratadina,Média,core
+desogestrel,substance,desogestrel,Alta,core
+desvenlafaxina,substance,desvenlafaxina,Média,core
+dexametasona,substance,dexametasona,Alta,core
+dextrometorfano,substance,dextrometorfano,Média,core
+Diamicron,brand,gliclazida,Rever,core
+diazepam,substance,diazepam,Alta,core
+diclofenac,substance,diclofenac,Alta,core
+dienogest,substance,dienogest,Rever,core
+digoxina,substance,digoxina,Rever,core
+diltiazem,substance,diltiazem,Rever,core
+diosmina,substance,diosmina,Rever,core
+domperidona,substance,domperidona,Rever,core
+donepezilo,substance,donepezilo,Média,core
+doxiciclina,substance,doxiciclina,Alta,core
+drospirenona,substance,drospirenona,Rever,core
+dulaglutido,substance,dulaglutido,Rever,core
+duloxetina,substance,duloxetina,Rever,core
+dutasterida,substance,dutasterida,Média,core
+Dymista,brand,azelastina + fluticasona,Média,core
+ebastina,substance,ebastina,Rever,core
+Edarclor,brand,azilsartan + clorotalidona,Média,core
+edoxabano,substance,edoxabano,Rever,core
+Eliquis,brand,apixabano,Rever,core
+ellaOne,brand,acetato de ulipristal,Rever,core
+empagliflozina,substance,empagliflozina,Alta,core
+enalapril,substance,enalapril,Média,core
+enoxaparina,substance,enoxaparina,Rever,core
+Entresto,brand,sacubitril + valsartan,Rever,core
+escitalopram,substance,escitalopram,Alta,core
+esomeprazol,substance,esomeprazol,Média,core
+espironolactona,substance,espironolactona,Média,core
+estradiol,substance,estradiol,Alta,core
+estriol,substance,estriol,Rever,core
+etinilestradiol,substance,etinilestradiol,Média,core
+etonogestrel,substance,etonogestrel,Média,core
+etoricoxib,substance,etoricoxib,Média,core
+Eucreas,brand,vildagliptina + metformina,Rever,core
+Eutirox,brand,levotiroxina,Rever,core
+evolocumab,substance,evolocumab,Média,core
+ezetimiba,substance,ezetimiba,Alta,core
+Ezetrol,brand,ezetimiba,Rever,core
+famotidina,substance,famotidina,Rever,core
+febuxostate,substance,febuxostate,Rever,core
+fenofibrato,substance,fenofibrato,Rever,core
+fentanilo,substance,fentanilo,Média,core
+ferro,substance,ferro,Alta,core
+finasterida,substance,finasterida,Rever,core
+flucloxacilina,substance,flucloxacilina,Alta,core
+fluconazol,substance,fluconazol,Alta,core
+Fluimucil,brand,acetilcisteína,Alta,core
+fluoxetina,substance,fluoxetina,Média,core
+fluticasona,substance,fluticasona,Alta,core
+Folicil,brand,ácido fólico,Rever,core
+formoterol,substance,formoterol,Alta,core
+Forxiga,brand,dapagliflozina,Rever,core
+fosfomicina,substance,fosfomicina,Alta,core
+Fucicort,brand,ácido fusídico + betametasona,Rever,core
+Fucidine,brand,ácido fusídico,Média,core
+furosemida,substance,furosemida,Alta,core
+gabapentina,substance,gabapentina,Rever,core
+Gardasil,brand,vacina HPV,Rever,core
+Gaviscon,brand,alginato de sódio,Rever,core
+gestodeno,substance,gestodeno,Rever,core
+gliclazida,substance,gliclazida,Alta,core
+glicopirrónio,substance,glicopirrónio,Média,core
+hidroclorotiazida,substance,hidroclorotiazida,Alta,core
+hidrocortisona,substance,hidrocortisona,Alta,core
+hidroxicloroquina,substance,hidroxicloroquina,Rever,core
+hidroxizina,substance,hidroxizina,Rever,core
+Humalog,brand,insulina lispro,Rever,core
+ibuprofeno,substance,ibuprofeno,Alta,core
+Imodium,brand,loperamida,Média,core
+Implanon,brand,etonogestrel,Alta,core
+indapamida,substance,indapamida,Alta,core
+Inegy,brand,ezetimiba + sinvastatina,Rever,core
+insulina,substance,insulina,Alta,core
+insulina aspártico,substance,insulina aspártico,Rever,core
+insulina degludec,substance,insulina degludec,Rever,core
+insulina glargina,substance,insulina glargina,Rever,core
+insulina lispro,substance,insulina lispro,Rever,core
+iodo,substance,iodo,Alta,core
+ipratrópio,substance,ipratrópio,Média,core
+irbesartan,substance,irbesartan,Rever,core
+isotretinoína,substance,isotretinoína,Rever,core
+ivermectina,substance,ivermectina,Rever,core
+Janumet,brand,sitagliptina + metformina,Rever,core
+Januvia,brand,sitagliptina,Rever,core
+Jardiance,brand,empagliflozina,Rever,core
+Jaydess,brand,levonorgestrel,Média,core
+Keppra,brand,levetiracetam,Rever,core
+Kompensan,brand,carbonato de di-hidroxialumínio e sódio,Rever,core
+Kyleena,brand,levonorgestrel,Alta,core
+lactulose,substance,lactulose,Média,core
+lamotrigina,substance,lamotrigina,Rever,core
+lansoprazol,substance,lansoprazol,Rever,core
+Lantus,brand,insulina glargina,Rever,core
+Lasix,brand,furosemida,Média,core
+Lepicortinolo,brand,prednisolona,Rever,core
+lercanidipina,substance,lercanidipina,Rever,core
+Letter,brand,levotiroxina,Rever,core
+levetiracetam,substance,levetiracetam,Rever,core
+levocetirizina,substance,levocetirizina,Rever,core
+levodopa,substance,levodopa,Rever,core
+levofloxacina,substance,levofloxacina,Alta,core
+levonorgestrel,substance,levonorgestrel,Alta,core
+levotiroxina,substance,levotiroxina,Alta,core
+Lexotan,brand,bromazepam,Rever,core
+linagliptina,substance,linagliptina,Média,core
+liraglutido,substance,liraglutido,Rever,core
+lisinopril,substance,lisinopril,Alta,core
+Lixiana,brand,edoxabano,Rever,core
+loflazepato de etilo,substance,loflazepato de etilo,Rever,core
+loperamida,substance,loperamida,Média,core
+loratadina,substance,loratadina,Rever,core
+lorazepam,substance,lorazepam,Alta,core
+Lorenin,brand,lorazepam,Rever,core
+losartan,substance,losartan,Alta,core
+Lovenox,brand,enoxaparina,Rever,core
+Lyrica,brand,pregabalina,Rever,core
+macrogol,substance,macrogol,Alta,core
+magnésio,substance,magnésio,Alta,core
+mebendazol,substance,mebendazol,Rever,core
+Mebocaína,brand,a confirmar,Alta,core
+Medrol,brand,metilprednisolona,Rever,core
+melatonina,substance,melatonina,Alta,core
+meloxicam,substance,meloxicam,Rever,core
+memantina,substance,memantina,Rever,core
+messalazina,substance,messalazina,Rever,core
+metamizol,substance,metamizol,Alta,core
+metformina,substance,metformina,Alta,core
+metilprednisolona,substance,metilprednisolona,Rever,core
+metoclopramida,substance,metoclopramida,Alta,core
+metotrexato,substance,metotrexato,Rever,core
+metronidazol,substance,metronidazol,Alta,core
+mexazolam,substance,mexazolam,Alta,core
+Micardis,brand,telmisartan,Rever,core
+Minigeste,brand,etinilestradiol + gestodeno,Média,core
+mirabegrom,substance,mirabegrom,Rever,core
+Mirena,brand,levonorgestrel,Média,core
+mirtazapina,substance,mirtazapina,Alta,core
+mometasona,substance,mometasona,Média,core
+montelucaste,substance,montelucaste,Média,core
+Monuril,brand,fosfomicina,Rever,core
+morfina,substance,morfina,Alta,core
+Motilium,brand,domperidona,Rever,core
+Mounjaro,brand,tirzepatida,Rever,core
+Movicol,brand,macrogol,Média,core
+moxifloxacina,substance,moxifloxacina,Alta,core
+mupirocina,substance,mupirocina,Alta,core
+naproxeno,substance,naproxeno,Alta,core
+Nebilet,brand,nebivolol,Rever,core
+nebivolol,substance,nebivolol,Média,core
+Neurobion,brand,"vitaminas B1, B6 e B12",Rever,core
+Nexium,brand,esomeprazol,Rever,core
+nicotina,substance,nicotina,Alta,core
+nifedipina,substance,nifedipina,Média,core
+Nimenrix,brand,vacina meningocócica ACWY,Média,core
+nimesulida,substance,nimesulida,Rever,core
+nistatina,substance,nistatina,Rever,core
+nitrofurantoína,substance,nitrofurantoína,Alta,core
+nitroglicerina,substance,nitroglicerina,Rever,core
+Nolotil,brand,metamizol,Rever,core
+NovoRapid,brand,insulina aspártico,Rever,core
+ofloxacina,substance,ofloxacina,Alta,core
+olanzapina,substance,olanzapina,Rever,core
+olmesartan,substance,olmesartan,Rever,core
+omeprazol,substance,omeprazol,Alta,core
+oxicodona,substance,oxicodona,Média,core
+Ozempic,brand,semaglutido,Rever,core
+pantoprazol,substance,pantoprazol,Alta,core
+paracetamol,substance,paracetamol,Alta,core
+paroxetina,substance,paroxetina,Rever,core
+perindopril,substance,perindopril,Alta,core
+permetrina,substance,permetrina,Rever,core
+pitavastatina,substance,pitavastatina,Rever,core
+pivmecilinam,substance,pivmecilinam,Alta,core
+Plavix,brand,clopidogrel,Rever,core
+Pradaxa,brand,dabigatrano,Rever,core
+pravastatina,substance,pravastatina,Rever,core
+prednisolona,substance,prednisolona,Rever,core
+pregabalina,substance,pregabalina,Média,core
+Prevenar,brand,vacina pneumocócica,Alta,core
+progesterona,substance,progesterona,Alta,core
+Prolia,brand,denosumab,Rever,core
+propranolol,substance,propranolol,Rever,core
+Prozac,brand,fluoxetina,Rever,core
+Pulmicort,brand,budesonida,Rever,core
+Pylera,brand,bismuto + metronidazol + tetraciclina,Alta,core
+quetiapina,substance,quetiapina,Alta,core
+racecadotril,substance,racecadotril,Rever,core
+ramipril,substance,ramipril,Média,core
+Relmus,brand,tiocolquicosido,Rever,core
+rifaximina,substance,rifaximina,Alta,core
+Risidon,brand,metformina,Rever,core
+Risperdal,brand,risperidona,Rever,core
+risperidona,substance,risperidona,Rever,core
+rivaroxabano,substance,rivaroxabano,Rever,core
+rivastigmina,substance,rivastigmina,Rever,core
+Rivotril,brand,clonazepam,Rever,core
+Rosilan,brand,deflazacorte,Rever,core
+rosuvastatina,substance,rosuvastatina,Alta,core
+Rotarix,brand,vacina rotavírus,Média,core
+rupatadina,substance,rupatadina,Rever,core
+Rybelsus,brand,semaglutido,Rever,core
+sacubitril,substance,sacubitril,Média,core
+salbutamol,substance,salbutamol,Alta,core
+salmeterol,substance,salmeterol,Alta,core
+Saxenda,brand,liraglutido,Rever,core
+Sedoxil,brand,mexazolam,Média,core
+semaglutido,substance,semaglutido,Média,core
+Seretide,brand,fluticasona + salmeterol,Alta,core
+Seroquel,brand,quetiapina,Rever,core
+sertralina,substance,sertralina,Alta,core
+Shingrix,brand,vacina herpes zóster,Rever,core
+sildenafil,substance,sildenafil,Rever,core
+simeticone,substance,simeticone,Rever,core
+Sinemet,brand,levodopa + carbidopa,Rever,core
+Singulair,brand,montelucaste,Rever,core
+sinvastatina,substance,sinvastatina,Alta,core
+sitagliptina,substance,sitagliptina,Média,core
+Slinda,brand,drospirenona,Média,core
+solifenacina,substance,solifenacina,Rever,core
+Spiriva,brand,tiotrópio,Rever,core
+Stilnox,brand,zolpidem,Rever,core
+sulfametoxazol,substance,sulfametoxazol,Alta,core
+sulfato ferroso,substance,sulfato ferroso,Rever,core
+sumatriptano,substance,sumatriptano,Rever,core
+Symbicort,brand,budesonida + formoterol,Média,core
+Synjardy,brand,empagliflozina + metformina,Rever,core
+tadalafil,substance,tadalafil,Rever,core
+tansulosina,substance,tansulosina,Média,core
+tapentadol,substance,tapentadol,Média,core
+Tegretol,brand,carbamazepina,Rever,core
+telmisartan,substance,telmisartan,Rever,core
+terbinafina,substance,terbinafina,Rever,core
+tiamazol,substance,tiamazol,Rever,core
+tiocolquicosido,substance,tiocolquicosido,Média,core
+tiotrópio,substance,tiotrópio,Alta,core
+tirzepatida,substance,tirzepatida,Rever,core
+topiramato,substance,topiramato,Rever,core
+Toujeo,brand,insulina glargina,Rever,core
+Trajenta,brand,linagliptina,Rever,core
+tramadol,substance,tramadol,Alta,core
+Tramal,brand,tramadol,Rever,core
+trazodona,substance,trazodona,Alta,core
+Tresiba,brand,insulina degludec,Rever,core
+trimetazidina,substance,trimetazidina,Rever,core
+trimetoprim,substance,trimetoprim,Alta,core
+Triticum,brand,trazodona,Média,core
+Tromalyt,brand,ácido acetilsalicílico,Rever,core
+Trulicity,brand,dulaglutido,Rever,core
+UL-250,brand,Saccharomyces boulardii,Rever,core
+umeclidínio,substance,umeclidínio,Alta,core
+valaciclovir,substance,valaciclovir,Rever,core
+Valium,brand,diazepam,Rever,core
+valsartan,substance,valsartan,Alta,core
+vareniclina,substance,vareniclina,Média,core
+varfarina,substance,varfarina,Rever,core
+Varfine,brand,varfarina,Rever,core
+Vastarel,brand,trimetazidina,Rever,core
+venlafaxina,substance,venlafaxina,Rever,core
+Ventilan,brand,salbutamol,Média,core
+Viagra,brand,sildenafil,Rever,core
+Victan,brand,loflazepato de etilo,Média,core
+Victoza,brand,liraglutido,Rever,core
+vilanterol,substance,vilanterol,Alta,core
+vildagliptina,substance,vildagliptina,Rever,core
+vitamina B12,substance,vitamina B12,Alta,core
+Voltaren,brand,diclofenac,Média,core
+vortioxetina,substance,vortioxetina,Rever,core
+Wegovy,brand,semaglutido,Rever,core
+Xanax,brand,alprazolam,Média,core
+Xarelto,brand,rivaroxabano,Rever,core
+Xigduo,brand,dapagliflozina + metformina,Média,core
+Yasmin,brand,etinilestradiol + drospirenona,Alta,core
+Zaldiar,brand,tramadol + paracetamol,Rever,core
+Zarator,brand,atorvastatina,Rever,core
+Zoloft,brand,sertralina,Rever,core
+zolpidem,substance,zolpidem,Média,core
+Zyloric,brand,alopurinol,Rever,core
+Zyrtec,brand,cetirizina,Rever,core
+ácido acetilsalicílico,substance,ácido acetilsalicílico,Rever,core
+ácido alendrónico,substance,ácido alendrónico,Rever,core
+ácido clavulânico,substance,ácido clavulânico,Alta,core
+ácido fusídico,substance,ácido fusídico,Alta,core
+ácido fólico,substance,ácido fólico,Alta,core
+ácido valproico,substance,ácido valproico,Rever,core

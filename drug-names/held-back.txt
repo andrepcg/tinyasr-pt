@@ -1,0 +1,42 @@
+# Held back from data/synthetic-owner-1 on 2026-12-30, to see whether training teaches spelling or only memorises names.
+# Brand and generic stay together. They go back into training after that test. * = in the owner's recordings.
+atorvastatina *
+azilsartan *
+azitromicina *
+benzilpenicilina benzatínica *
+Canesten
+cefixima *
+Cipralex
+cloranfenicol *
+clotrimazol *
+cotrimoxazol *
+Crestor
+dexametasona *
+diclofenac *
+escitalopram *
+etonogestrel
+Eutirox
+flucloxacilina *
+fluticasona *
+furosemida *
+Implanon *
+Lasix
+Letter
+levotiroxina *
+lisinopril *
+lorazepam *
+Lorenin
+metformina *
+mexazolam *
+mirtazapina *
+pantoprazol *
+Pylera *
+Risidon
+rosuvastatina *
+Sedoxil
+sulfametoxazol *
+trimetoprim *
+umeclidínio *
+vilanterol *
+Voltaren
+Zarator

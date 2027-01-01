@@ -1,0 +1,19 @@
+1365,1366c1365,1367
+< struct IValuePacker<std::vector<T>> {
+<   static at::IValue pack(const std::vector<T>& t) {
+---
+> struct IValuePacker<::std::vector<T>> {
+>   using Vec = ::std::vector<T>;
+>   static at::IValue pack(const ::std::vector<T>& t) {
+1381c1382
+<   static std::vector<T> unpack(const at::IValue& t) {
+---
+>   static ::std::vector<T> unpack(const at::IValue& t) {
+1383c1384
+<       return t.to<::std::vector<T>>();
+---
+>       return t.to<Vec>();
+1385c1386
+<     std::vector<T> result;
+---
+>     ::std::vector<T> result;

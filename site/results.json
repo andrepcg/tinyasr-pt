@@ -1,0 +1,223 @@
+{
+ "version": "development",
+ "measured": "2027-01-01",
+ "tests": [
+  {
+   "id": "interviews",
+   "pt": "Entrevistas",
+   "en": "Interviews",
+   "about_pt": "798 excertos de conversa espontânea, 150 pessoas, em grande parte gravações dos anos 70. Transcritos por pessoas.",
+   "about_en": "798 clips of spontaneous talk, 150 people, mostly recordings from the 1970s. Transcribed by people."
+  },
+  {
+   "id": "parliament",
+   "pt": "Parlamento",
+   "en": "Parliament",
+   "about_pt": "314 excertos de discursos.",
+   "about_en": "314 clips of speeches."
+  },
+  {
+   "id": "ten",
+   "pt": "Vídeos",
+   "en": "Videos",
+   "about_pt": "24 minutos de dez vídeos com pessoas que o modelo nunca ouviu.",
+   "about_en": "24 minutes from ten videos of people the model never heard."
+  }
+ ],
+ "rows": [
+  {
+   "model": "Cohere Transcribe 2",
+   "note_pt": "",
+   "note_en": "",
+   "mb": 4295,
+   "ours": false,
+   "interviews": 26.4,
+   "parliament": 5.2,
+   "ten": 2.7
+  },
+  {
+   "model": "Whisper EP-X",
+   "note_pt": "INESC-ID, português europeu, uso não comercial",
+   "note_en": "INESC-ID, European Portuguese, non-commercial",
+   "mb": 3087,
+   "ours": false,
+   "interviews": 26.4,
+   "parliament": 6.8,
+   "ten": 5.2
+  },
+  {
+   "model": "Cohere 2 nano",
+   "note_pt": "",
+   "note_en": "",
+   "mb": 912,
+   "ours": false,
+   "interviews": 35.5,
+   "parliament": 5.9,
+   "ten": 3.7
+  },
+  {
+   "model": "TinyASR-PT",
+   "note_pt": "versão em desenvolvimento",
+   "note_en": "development version",
+   "mb": 46,
+   "ours": true,
+   "interviews": 35.5,
+   "parliament": 7.2,
+   "ten": 5.1
+  },
+  {
+   "model": "Parakeet v3",
+   "note_pt": "não aceita indicação da língua",
+   "note_en": "cannot be told the language",
+   "mb": 1250,
+   "ours": false,
+   "interviews": 37.9,
+   "parliament": 6.7,
+   "ten": 14.3
+  },
+  {
+   "model": "Whisper large v3",
+   "note_pt": "",
+   "note_en": "",
+   "mb": 3087,
+   "ours": false,
+   "interviews": 38.9,
+   "parliament": 5.9,
+   "ten": 2.4
+  },
+  {
+   "model": "Whisper turbo",
+   "note_pt": "",
+   "note_en": "",
+   "mb": 1618,
+   "ours": false,
+   "interviews": 40.6,
+   "parliament": 6.0,
+   "ten": 3.4
+  },
+  {
+   "model": "CAMOES-whisper-asr",
+   "note_pt": "projeto AMALIA, português europeu",
+   "note_en": "AMALIA project, European Portuguese",
+   "mb": 3087,
+   "ours": false,
+   "interviews": 41.3,
+   "parliament": 8.4,
+   "ten": 12.0
+  },
+  {
+   "model": "Bem-te-vi v2",
+   "note_pt": "treinado com português do Brasil",
+   "note_en": "trained on Brazilian Portuguese",
+   "ours": false,
+   "mb": 46,
+   "interviews": 48.6,
+   "parliament": 9.9,
+   "ten": 8.5
+  },
+  {
+   "model": "TinyASR",
+   "note_pt": "o modelo de que partimos",
+   "note_en": "the model we started from",
+   "mb": 32,
+   "ours": false,
+   "interviews": 50.4,
+   "parliament": 11.1,
+   "ten": 9.1
+  },
+  {
+   "model": "Whisper small",
+   "note_pt": "",
+   "note_en": "",
+   "mb": 484,
+   "ours": false,
+   "interviews": 59.2,
+   "parliament": 10.7,
+   "ten": 10.7
+  },
+  {
+   "model": "Whisper base",
+   "note_pt": "",
+   "note_en": "",
+   "mb": 145,
+   "ours": false,
+   "interviews": 78.5,
+   "parliament": 20.0,
+   "ten": 23.4
+  },
+  {
+   "model": "Vosk small",
+   "note_pt": "sobretudo português do Brasil",
+   "note_en": "mostly Brazilian Portuguese",
+   "ours": false,
+   "mb": 31,
+   "interviews": 87.7,
+   "ten": 31.4,
+   "parliament": 22.7
+  },
+  {
+   "model": "Whisper tiny",
+   "note_pt": "",
+   "note_en": "",
+   "mb": 76,
+   "ours": false,
+   "interviews": 91.5,
+   "parliament": 32.4,
+   "ten": 36.0
+  },
+  {
+   "model": "Moonshine tiny pt",
+   "note_pt": "testado sem compressão",
+   "note_en": "tested uncompressed",
+   "ours": false,
+   "mb": 28,
+   "interviews": 93.1,
+   "ten": 75.0,
+   "parliament": 68.6
+  }
+ ],
+ "name": "win-seven-k88",
+ "medicines": [
+  {
+   "names": 112,
+   "noisy": 98,
+   "doses": 63
+  },
+  {
+   "names": 96,
+   "noisy": 85,
+   "doses": 63
+  },
+  {
+   "names": 81,
+   "noisy": 62,
+   "doses": 63
+  },
+  {
+   "names": 64,
+   "noisy": 44,
+   "doses": 62
+  },
+  {
+   "names": 61,
+   "noisy": 45,
+   "doses": 60
+  },
+  {
+   "names": 59,
+   "noisy": 38,
+   "doses": 63
+  },
+  {
+   "names": 16,
+   "noisy": 9,
+   "doses": 47
+  }
+ ],
+ "values": {
+  "interviews": 35.5,
+  "unseen": 12,
+  "unseen_low": 12,
+  "unseen_high": 18
+ }
+}

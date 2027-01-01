@@ -1,0 +1,223 @@
+# Test cases for tools/score/ptnorm.py.   A == B  must score as equal,   A != B  must not.
+# --- doses and decimals
+500 mg == quinhentos miligramas
+500mg == 500 mg
+2,5 mg == 2.5 mg
+2,5 mg == dois vírgula cinco miligramas
+2,5 mg == dois e meio miligramas
+2,50 mg == 2,5 mg
+0,5 mg == zero vírgula cinco mg
+0,025 mg == zero vírgula zero vinte e cinco miligramas
+0,25 mg == zero vírgula vinte e cinco miligramas
+12,5% == doze vírgula cinco por cento
+1 g == um grama
+1 gr == 1 g
+1,5 g == um vírgula cinco gramas
+850 mg == oitocentos e cinquenta miligramas
+1000 mg == mil miligramas
+1.000 mg == 1000 mg
+1 000 mg == mil mg
+75 mcg == setenta e cinco microgramas
+75 µg == 75 mcg
+75 μg == 75 microgramas
+75 ug == 75 mcg
+10 ml == dez mililitros
+20 UI == vinte unidades
+20 UI == 20 unidades internacionais
+20 U.I. == 20 UI
+100 mg/dl == cem miligramas por decilitro
+10 mg/kg/dia == dez miligramas por quilo por dia
+5 mg/ml == cinco miligramas por mililitro
+1/2 comprimido == meio comprimido
+½ comprimido == meio comprimido
+meia hora == 1/2 hora
+2 cp == dois comprimidos
+2 comp. == 2 comprimidos
+1 comprimido == um comprimido
+37,5 ºC == trinta e sete e meio graus
+37,5°C == 37,5 graus
+38 ºC == trinta e oito graus celsius
+7,2% == sete vírgula dois por cento
+120/80 == 120 por 80
+120/80 == cento e vinte por oitenta
+180/110 == cento e oitenta por cento e dez
+140/90 mmHg == 140 por 90 mmHg
+500 mg != 50 mg
+500 mg != 500 mcg
+500 mg != 500 g
+2,5 mg != 25 mg
+2,5 mg != 2 5 mg
+0,5 mg != 5 mg
+5 mg != 5 ml
+20 UI != 20 mg
+1,5 mg != 15 mg
+tomar 2 500 mg != tomar 2500 mg
+quinhentos miligramas != quinhentos microgramas
+140/90 != 140/80
+# --- numbers in words
+catorze == 14
+quatorze == catorze
+dezasseis == 16
+dezesseis == dezasseis
+dezassete == 17
+dezanove == 19
+dezenove == dezanove
+vinte e um == 21
+vinte e uma == 21
+trinta e sete == 37
+cem == 100
+cento e um == 101
+cento e cinquenta == 150
+duzentas e trinta == 230
+novecentos e noventa e nove == 999
+mil == 1000
+mil e quinhentos == 1500
+mil quinhentos e vinte == 1520
+dois mil e quatro == 2004
+dois mil e vinte e seis == 2026
+vinte e cinco mil == 25000
+2 mil == 2000
+cento e vinte mil e trezentos == 120300
+um milhão == 1000000
+dois milhões e meio == 2,5 milhões
+três milhões duzentos mil == 3200000
+11,185 milhões de euros == onze vírgula cento e oitenta e cinco milhões de euros
+50% == cinquenta por cento
+50% dos casos == cinquenta por cento dos casos
+50% e depois == cinquenta por cento e depois
+12 € == doze euros
+catorze nove == 14 9
+três e quatro == 3 e 4
+vinte e cinco e trinta == 25 e 30
+dez e cinco == 10 e 5
+um zero um == 1 0 1
+zero == 0
+sessenta != setenta
+seis != sessenta
+três e quatro != 34
+catorze nove != 149
+mil cinco != 1005
+# --- how often and how long
+8/8h == de 8 em 8 horas
+8/8 h == de oito em oito horas
+8 em 8 horas == de oito em oito horas
+12/12h == 12 em 12 h
+500 mg 8/8h 10 dias == quinhentos miligramas de oito em oito horas dez dias
+2x/dia == duas vezes por dia
+2x dia == 2 vezes ao dia
+2 x por dia == duas vezes ao dia
+3 vezes/dia == três vezes por dia
+1 vez por semana == uma vez por semana
+1 comprimido/dia == um comprimido por dia
+5 mg bid == 5 mg duas vezes por dia
+1-0-1 == um zero um
+1-0-1-0 == 1 0 1 0
+2-3 dias == dois a três dias
+durante 7 dias == durante sete dias
+8/8h != 6/6h
+2x/dia != 3x/dia
+7 dias != 7 semanas
+por dia != por semana
+1-0-1 != 1-1-1
+# --- time and dates
+14h30 == 14:30
+14h30 == catorze e trinta
+às 8h == às oito horas
+às 14h00 == às 14 horas
+às duas e meia == às 2h30
+03/04/2026 == 3 de abril de 2026
+3 de março de 2026 == três de março de dois mil e vinte e seis
+14h30 != 14h20
+# --- old and new spelling
+acção == ação
+injecção == injeção
+infecção urinária == infeção urinária
+infeccioso == infecioso
+óptimo == ótimo
+recepção == receção
+actual == atual
+actividade == atividade
+actualmente == atualmente
+director == diretor
+directamente == diretamente
+efectivo == efetivo
+electrocardiograma == eletrocardiograma
+eléctrico == elétrico
+contraceptivo == contracetivo
+excepto == exceto
+excepcional == excecional
+fractura == fratura
+factura == fatura
+factor == fator
+aspecto == aspeto
+projecto == projeto
+colectiva == coletiva
+Protecção == proteção
+objectivo == objetivo
+correcto == correto
+sector == setor
+baptismo == batismo
+selecção == seleção
+detectar == detetar
+afecta == afeta
+perspectiva == perspetiva
+adoptar == adotar
+nocturna == noturna
+pára == para
+lêem == leem
+tomámos == tomamos
+tacto == tato
+tractor == trator
+redacção == redação
+# --- kept apart: Brazilian forms and real differences
+contacto != contato
+facto != fato
+equipa != equipe
+económico != econômico
+género != gênero
+registo != registro
+está != esta
+é != e
+dá != da
+avó != avô
+não tome != tome
+sem febre != com febre
+ficção != fição
+opção != oção
+factual != fatual
+pacto != pato
+# --- abbreviations, hyphens, fillers, case and punctuation
+Dr. Silva == doutor Silva
+Dra. Silva == doutora Silva
+Sr.ª Maria == senhora Maria
+Srs. Deputados == senhores deputados
+V. Ex.ª == vossa excelência
+nº 5 == número cinco
+n.º 5 == número 5
+1ª consulta == primeira consulta
+3º dia == terceiro dia
+p.f. ligue == por favor ligue
+HbA1c 7,2% == hba1c sete vírgula dois por cento
+vitamina B12 == vitamina B 12
+vitamina B12 == vitamina b doze
+vitamina D3 == vitamina D 3
+COVID-19 == covid 19
+COVID-19 == covid dezanove
+Ben-u-ron == ben u ron
+tomou-se == tomou se
+anti-inflamatório == antiinflamatório
+anti-inflamatório == anti inflamatório
+anti-reumático == antirreumático
+fim-de-semana == fim de semana
+hum, sim == sim
+[trunc] amanhã == amanhã
+Olá, bom dia! == olá bom dia
+«Sim» == "sim"
+Tome já… == tome já
+dói-me == dói me
+amoxicilina + ácido clavulânico == amoxicilina/ácido clavulânico
+paracetamol != paracetamóis
+HbA1c != Hb
+tensão 140 barra 90 == tensão 140/90
+8 barra 8 horas == 8/8h
+a barra 90 != a 90

@@ -1,0 +1,1213 @@
+diff --git a/include/tinyasr.h b/include/tinyasr.h
+index 2e97db7..0bcf289 100644
+--- a/include/tinyasr.h
++++ b/include/tinyasr.h
+@@ -147,19 +147,31 @@ const char *tinyasr_session_finish(tinyasr_session *s);
+ const char *tinyasr_session_lang(const tinyasr_session *s); /* the model's code for the session's language (valid while the models are loaded) */
+ /* Context biasing from raw text (any may be NULL/empty): chat/contact title (highest priority), chat description/bio,
+  * media caption. Common 1-piece words are filtered out automatically using the model's BPE vocabulary.
+- * score <= 0 uses the default (1.5). Passing all NULL/empty clears biasing. */
++ * score <= 0 uses the default (1.3). Passing all NULL/empty clears biasing. */
+ void tinyasr_session_set_context(tinyasr_session *s, const char *title, const char *description,
+                                  const char *caption, float score);
++/* Hints: names or phrases, one per line, however many (replaces the context above). For beam > 1 only. score: the bonus
++ * per token, <= 0 for the default. NULL or empty clears them. */
++void tinyasr_session_set_hints(tinyasr_session *s, const char *phrases, float score);
+ void tinyasr_session_free(tinyasr_session *s);
+ 
+ /* A recorded file, fed in chunks (16 kHz mono float; lang (exactly one), beam and err as for sessions): only the full-context pass,
+  * piece by piece, with a bounded sliding window (~2-3 MiB RAM even for hour-long recordings).
+  * Call tinyasr_file_push with chunks of audio, drain ready pieces with tinyasr_file_next (returns a JSON array of
+  * {"text","start","end"} in seconds, or NULL when more audio is needed), then call tinyasr_file_finish and drain
+- * tinyasr_file_next until NULL. Returns NULL as tinyasr_session_new does. */
++ * tinyasr_file_next until NULL. Returns NULL as tinyasr_session_new does.
++ * A word also has "sure" when the model was not certain of it: the log-probability of its least sure token among the real tokens. */
+ tinyasr_file *tinyasr_file_new(const tinyasr_models *m, const char *lang, uint32_t beam, char *err, size_t err_len);
+ void tinyasr_file_set_context(tinyasr_file *f, const char *title, const char *description,
+                               const char *caption, float score);
++void tinyasr_file_set_hints(tinyasr_file *f, const char *phrases, float score); /* as for sessions */
++void tinyasr_file_set_level(tinyasr_file *f, uint32_t on); /* raise quiet speech to a fixed level, never clipping; off by default */
++void tinyasr_file_set_check(tinyasr_file *f, uint32_t on); /* decode each piece also without the hints; off by default */
++/* For live dictation (off by default): a sentence comes out once its pause is long enough, without a second more of lookahead; a pause after which
++ * nothing was said is not heard again; audio that ends inside a sentence ends with a full stop, without a second pass to choose between "." and "...". */
++void tinyasr_file_set_quick(tinyasr_file *f, uint32_t on);
++/* The words of the piece tinyasr_file_next gave out last, as heard without the hints (JSON as there). It replaces that string. */
++const char *tinyasr_file_unhinted(tinyasr_file *f);
+ void tinyasr_file_push(tinyasr_file *f, const float *pcm, size_t n);
+ void tinyasr_file_finish(tinyasr_file *f);
+ const char *tinyasr_file_lang(const tinyasr_file *f);
+diff --git a/src/context.rs b/src/context.rs
+index b207410..e8b2537 100644
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -7,7 +7,7 @@
+ //! 3. Compiles the top phrases into a compact Aho-Corasick automaton over BPE token IDs with exact partial-match
+ //!    refund on failure fallback (Icefall / Sherpa-ONNX ContextGraph semantics).
+ 
+-use alloc::collections::VecDeque;
++use alloc::collections::{BTreeMap, VecDeque};
+ use alloc::string::String;
+ use alloc::vec::Vec;
+ 
+@@ -36,24 +36,24 @@ pub struct ContextGraph {
+ }
+ 
+ impl ContextGraph {
+-    /// Build a context graph from raw prioritized text sources `(text, weight)` using `pieces` and `allowed_ids`.
++    /// Build a context graph from raw prioritized text sources `(text, weight)` using `pieces` and `vocabs` (see [`BpeEncoder`]).
+     /// Returns `None` if no biasable phrases are extracted.
+-    pub fn from_sources(pieces: &[String], allowed_ids: &[u32], sources: &[(&str, f32)], score: f32) -> Option<Self> {
+-        let phrases = extract_phrases(pieces, allowed_ids, sources, MAX_PHRASES);
++    pub fn from_sources(pieces: &[String], vocabs: &[Vec<u32>], sources: &[(&str, f32)], score: f32) -> Option<Self> {
++        let phrases = extract_phrases(pieces, vocabs, sources, MAX_PHRASES);
+         if phrases.is_empty() {
+             return None;
+         }
+         let refs: Vec<&str> = phrases.iter().map(|s| s.as_str()).collect();
+-        Self::from_phrases(pieces, allowed_ids, &refs, score)
++        Self::from_phrases(pieces, vocabs, &refs, score)
+     }
+ 
+-    /// Build a context graph from explicit phrases using `pieces` and `allowed_ids`.
++    /// Build a context graph from explicit phrases using `pieces` and `vocabs` (see [`BpeEncoder`]).
+     /// Returns `None` if none of the phrases encode into >= 2 valid tokens.
+-    pub fn from_phrases(pieces: &[String], allowed_ids: &[u32], phrases: &[&str], score: f32) -> Option<Self> {
++    pub fn from_phrases(pieces: &[String], vocabs: &[Vec<u32>], phrases: &[&str], score: f32) -> Option<Self> {
+         let score = if score > 0.0 && score.is_finite() { score } else { DEFAULT_CONTEXT_SCORE };
+-        let bpe = BpeEncoder::new(pieces, allowed_ids);
++        let bpe = BpeEncoder::new(pieces, vocabs);
+         let mut seqs: Vec<Vec<u32>> = Vec::new();
+-        for &raw in phrases.iter().take(MAX_PHRASES * 2) {
++        for &raw in phrases {
+             let trimmed = raw.trim();
+             if trimmed.is_empty() {
+                 continue;
+@@ -71,7 +71,7 @@ impl ContextGraph {
+             }
+             for v in variants {
+                 if let Some(ids) = bpe.encode_phrase(&v) {
+-                    if ids.len() >= 2 && ids.len() <= 12 && !seqs.contains(&ids) {
++                    if ids.len() >= 2 && ids.len() <= 24 && !seqs.contains(&ids) {
+                         seqs.push(ids);
+                     }
+                 }
+@@ -90,7 +90,8 @@ impl ContextGraph {
+ 
+         // 1. Insert all sequences into trie.
+         for seq in seqs {
+-            if seq.is_empty() {
++            // a phrase that does not fit whole is left out: its first half alone must not earn a bonus
++            if seq.is_empty() || nodes.len() + seq.len() > u16::MAX as usize {
+                 continue;
+             }
+             let mut cur = 0usize;
+@@ -98,9 +99,6 @@ impl ContextGraph {
+                 if let Some(&(_, next)) = nodes[cur].edges.iter().find(|&&(t, _)| t == tok) {
+                     cur = next as usize;
+                 } else {
+-                    if nodes.len() >= u16::MAX as usize {
+-                        break;
+-                    }
+                     let next = nodes.len() as u16;
+                     nodes[cur].edges.push((tok, next));
+                     nodes.push(Node { edges: Vec::new(), fail: 0, pending: 0.0, output: 0.0 });
+@@ -223,83 +221,54 @@ fn find_edge(edges: &[(u32, u16)], tok: u32) -> Option<u16> {
+     }
+ }
+ 
+-/// Optimal SentencePiece BPE encoder (minimum pieces, tie-broken by lowest piece-ID sum = highest
+-/// training frequency) restricted to one language's allowed token IDs.
++/// Spells a word in the tokens the model itself writes: SentencePiece BPE, which joins, again and again, the two
++/// neighbours that make the piece with the lowest id (the earliest merge of its training). A spelling in any other
++/// tokens, even fewer, is one the model does not produce, and its bonus never applies.
+ struct BpeEncoder<'a> {
+-    pieces: &'a [String],
+-    allowed: Vec<u32>,
++    /// The vocabularies to spell in, in order: the first that has all of a word's characters is used.
++    vocabs: Vec<BTreeMap<&'a str, u32>>,
+     vocab_size: usize,
+ }
+ 
+ impl<'a> BpeEncoder<'a> {
+-    fn new(pieces: &'a [String], allowed_ids: &[u32]) -> Self {
+-        let mut allowed: Vec<u32> = allowed_ids
++    fn new(pieces: &'a [String], vocabs: &[Vec<u32>]) -> Self {
++        let vocabs = vocabs
+             .iter()
+-            .copied()
+-            .filter(|&id| {
+-                id != 0
+-                    && id != crate::text::EOU_TOKEN
+-                    && pieces.get(id as usize).is_some_and(|p| !p.is_empty() && !p.starts_with('<'))
++            .map(|ids| {
++                let mut map = BTreeMap::new();
++                for &id in ids {
++                    let Some(p) = pieces.get(id as usize) else { continue };
++                    if id != 0 && id != crate::text::EOU_TOKEN && !p.is_empty() && !p.starts_with('<') {
++                        let e = map.entry(p.as_str()).or_insert(id);
++                        *e = id.min(*e);
++                    }
++                }
++                map
+             })
+             .collect();
+-        allowed.sort_unstable();
+-        allowed.dedup();
+-        BpeEncoder { pieces, allowed, vocab_size: pieces.len().max(1) }
++        BpeEncoder { vocabs, vocab_size: pieces.len().max(1) }
+     }
+ 
+-    /// Encode a single word (prepends SentencePiece `▁`) using DP to find the minimum-piece,
+-    /// highest-frequency segmentation. Returns `None` if any byte cannot be covered.
++    /// Encode a single word (prepends SentencePiece `▁`). `None` if no vocabulary has all its characters.
+     fn encode_word(&self, word: &str) -> Option<Vec<u32>> {
+-        if word.is_empty() {
++        // merging takes the square of the length, and no name is this long
++        if word.is_empty() || word.len() > 256 {
+             return None;
+         }
+         let mut s = String::with_capacity(word.len() + 3);
+         s.push('▁');
+         s.push_str(word);
+-        let n = s.len();
+-        // dp[i] = (piece_count, piece_id_sum, prev_byte_pos, piece_id)
+-        let mut dp: Vec<(usize, u64, usize, u32)> = vec![(usize::MAX, u64::MAX, 0, 0); n + 1];
+-        dp[0] = (0, 0, 0, 0);
+-        for pos in 0..n {
+-            let (cnt, sum, _, _) = dp[pos];
+-            if cnt == usize::MAX {
+-                continue;
+-            }
+-            let Some(rem) = s.get(pos..) else {
+-                continue;
+-            };
+-            for &id in &self.allowed {
+-                let Some(p) = self.pieces.get(id as usize) else {
+-                    continue;
+-                };
+-                let plen = p.len();
+-                if plen == 0 || plen > rem.len() || !rem.starts_with(p.as_str()) {
+-                    continue;
+-                }
+-                let next = pos + plen;
+-                let ncnt = cnt + 1;
+-                let nsum = sum.saturating_add(id as u64);
+-                let cur = dp[next];
+-                if ncnt < cur.0 || (ncnt == cur.0 && nsum < cur.1) {
+-                    dp[next] = (ncnt, nsum, pos, id);
+-                }
+-            }
+-        }
+-        if dp[n].0 == usize::MAX {
+-            return None;
+-        }
+-        let mut out = Vec::with_capacity(dp[n].0);
+-        let mut cur = n;
+-        while cur > 0 {
+-            let (_, _, prev, id) = dp[cur];
+-            out.push(id);
+-            if prev >= cur {
+-                return None;
++        self.vocabs.iter().find_map(|v| {
++            // token k is s[cuts[k]..cuts[k + 1]]
++            let mut cuts: Vec<usize> = s.char_indices().map(|(i, _)| i).collect();
++            cuts.push(s.len());
++            loop {
++                let best = (1..cuts.len() - 1).filter_map(|k| v.get(&s[cuts[k - 1]..cuts[k + 1]]).map(|&id| (id, k))).min();
++                let Some((_, k)) = best else { break };
++                cuts.remove(k);
+             }
+-            cur = prev;
+-        }
+-        out.reverse();
+-        Some(out)
++            cuts.windows(2).map(|w| v.get(&s[w[0]..w[1]]).copied()).collect()
++        })
+     }
+ 
+     /// Encode a single word or multi-word phrase (space-separated).
+@@ -313,15 +282,19 @@ impl<'a> BpeEncoder<'a> {
+     }
+ }
+ 
++pub(crate) fn spell(pieces: &[String], vocabs: &[Vec<u32>], phrase: &str) -> Option<Vec<u32>> {
++    BpeEncoder::new(pieces, vocabs).encode_phrase(phrase)
++}
++
+ /// Extract the top rare / OOV words and title bigrams from prioritized raw text sources using the model's BPE vocab.
+ ///
+ /// Drops common words that encode to a single BPE token (meaning the model already knows them well),
+ /// URLs, emails, pure numbers, short (<3 char) tokens, and unpronounceable strings.
+-pub fn extract_phrases(pieces: &[String], allowed_ids: &[u32], sources: &[(&str, f32)], max_phrases: usize) -> Vec<String> {
++pub fn extract_phrases(pieces: &[String], vocabs: &[Vec<u32>], sources: &[(&str, f32)], max_phrases: usize) -> Vec<String> {
+     if max_phrases == 0 || sources.is_empty() || pieces.is_empty() {
+         return Vec::new();
+     }
+-    let bpe = BpeEncoder::new(pieces, allowed_ids);
++    let bpe = BpeEncoder::new(pieces, vocabs);
+     let mut best: Vec<(String, String, f32)> = Vec::new(); // (lower_key, display_form, score)
+ 
+     let mut add_cand = |key: String, display: String, score: f32| {
+@@ -522,14 +495,18 @@ mod tests {
+ 
+     #[test]
+     fn bpe_filter_drops_common_single_piece_words() {
+-        let pieces: Vec<String> = vec![
+-            "<blk>", "▁the", "▁channel", "▁official", "▁hello", "▁video",
+-            "▁t", "iny", "as", "r", "▁z", "ap", "<eou>", "form", "er",
+-        ]
+-        .into_iter()
+-        .map(String::from)
+-        .collect();
+-        let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
++        // as in a trained vocabulary, every piece comes after the shorter ones it is made from
++        let mut pieces = vec![String::from("<blk>")];
++        for p in ["▁the", "▁channel", "▁official", "▁hello", "▁video", "▁t", "iny", "as", "r", "▁z", "ap", "form", "er"] {
++            for (i, c) in p.char_indices() {
++                if pieces.len() == crate::text::EOU_TOKEN as usize {
++                    pieces.push("<eou>".into());
++                }
++                pieces.push(p[..i + c.len_utf8()].into());
++            }
++        }
++        pieces.extend("aefhilmnoprsty".chars().map(String::from));
++        let allowed = [(1..pieces.len() as u32).collect::<Vec<u32>>()];
+ 
+         let extracted = extract_phrases(
+             &pieces,
+@@ -553,7 +530,7 @@ mod tests {
+             .into_iter()
+             .map(String::from)
+             .collect();
+-        let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
++        let allowed = [(1..pieces.len() as u32).collect::<Vec<u32>>()];
+         let nasty = [
+             "",
+             " ",
+@@ -581,17 +558,24 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn dp_bpe_finds_minimum_piece_segmentation() {
+-        // Greedy longest-match on "Aviasales" would pick "▁Avia" + "s" + "a" + "l" + "e" + "s" (6 pieces),
+-        // or "▁Avias" + "a" + "l" + "e" + "s" (5 pieces), whereas DP finds "▁Avia" + "sales" (2 pieces)!
+-        let pieces: Vec<String> = vec![
+-            "<blk>", "▁Avias", "▁Avia", "sales", "a", "l", "e", "s",
+-        ]
+-        .into_iter()
+-        .map(String::from)
+-        .collect();
+-        let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
+-        let bpe = BpeEncoder::new(&pieces, &allowed);
+-        assert_eq!(bpe.encode_word("Aviasales"), Some(vec![2, 3]));
++    fn words_are_spelled_by_merges_in_the_first_vocabulary_that_can() {
++        // ids 1-4: a foreign block that could write "metf" in fewer pieces; 5-: the language's own, in merge order
++        let pieces: Vec<String> =
++            ["<blk>", "▁metf", "k", "or", "m", "▁m", "et", "▁", "m", "e", "t", "f", "<eou>", "o"].map(String::from).into();
++        let own: Vec<u32> = (5..pieces.len() as u32).collect();
++        let all: Vec<u32> = (1..pieces.len() as u32).collect();
++        let bpe = BpeEncoder::new(&pieces, &[own, all]);
++        assert_eq!(bpe.encode_word("metfo"), Some(vec![5, 6, 11, 13]));
++        assert_eq!(bpe.encode_word("ko"), Some(vec![7, 2, 13])); // no "k" of its own
++        assert_eq!(bpe.encode_word("mz"), None);
++        assert_eq!(bpe.encode_word(&"m".repeat(5000)), None);
++    }
++
++    #[test]
++    fn a_phrase_that_does_not_fit_is_left_out_whole() {
++        let long: Vec<Vec<u32>> = (0..3000).map(|i| (0..24).map(|k| (i * 24 + k) as u32 + 1).collect()).collect();
++        let cg = ContextGraph::from_token_seqs(&long, 80_000, 1.0);
++        assert!(cg.nodes.len() <= u16::MAX as usize);
++        assert!(cg.step(0, 1).0 != 0 && cg.step(0, 2999 * 24 + 1).0 == 0);
+     }
+ }
+diff --git a/src/ffi.rs b/src/ffi.rs
+index 4d4f8cc..e2549f0 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -143,13 +143,23 @@ fn words(ws: &[Word], o: &mut String) {
+         push_fixed(o, w.start, 2);
+         o.push_str(",\"end\":");
+         push_fixed(o, w.end, 2);
++        let n = (-w.sure as f64 * 1e5 + 0.5) as u64; // a word without doubt has no "sure"
++        if n > 0 {
++            o.push_str(",\"sure\":-");
++            push_u64(o, n / 100_000);
++            o.push('.');
++            for d in [10_000, 1000, 100, 10, 1] {
++                o.push((b'0' + (n / d % 10) as u8) as char);
++            }
++        }
+         o.push_str(if w.join { ",\"join\":true}" } else { "}" });
+     }
+     o.push(']');
+ }
+ 
+ /// Events as a JSON array: {"type": "commit", "words": [...]}, {"type": "partial", "open": [...], "tail": [...]},
+-/// {"type": "eou", "at": s, "p": P}; a word is {"text", "start", "end"} plus "join": true when it is written without a
++/// {"type": "eou", "at": s, "p": P}; a word is {"text", "start", "end"}, plus "sure" (log-probability of its least sure
++/// token among the real tokens) unless that is 0, plus "join": true when it is written without a
+ /// space before it (Khmer syllables, Chinese characters).
+ pub fn events_json(ev: &[Event]) -> String {
+     let mut o = String::from("[");
+@@ -486,6 +496,16 @@ pub unsafe extern "C" fn tinyasr_session_set_context(
+     s.s.set_context(&sources, score);
+ }
+ 
++/// Hint a live session with a list of names or phrases, one per line (UTF-8), however many; it replaces any context set before.
++/// Only beam search (beam > 1) uses hints. `score`: the bonus per token (<= 0: the default). NULL or empty clears them.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_set_hints(s: *mut CSession, phrases: *const c_char, score: f32) {
++    // SAFETY: s is null or came from tinyasr_session_new; phrases is null or NUL-terminated.
++    if let Some(x) = unsafe { s.as_mut() } {
++        x.s.set_context_phrases(&lines(unsafe { text(phrases) }), score);
++    }
++}
++
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
+     if !s.is_null() {
+@@ -534,6 +554,56 @@ pub unsafe extern "C" fn tinyasr_file_set_context(
+     f.f.set_context(&sources, score);
+ }
+ 
++/// Hint a file transcription with a list of names or phrases, one per line (UTF-8), however many; it replaces any context set before.
++/// Only beam search (beam > 1) uses hints. `score`: the bonus per token (<= 0: the default). NULL or empty clears them.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_file_set_hints(f: *mut CFile, phrases: *const c_char, score: f32) {
++    // SAFETY: f is null or came from tinyasr_file_new; phrases is null or NUL-terminated.
++    if let Some(x) = unsafe { f.as_mut() } {
++        x.f.set_context_phrases(&lines(unsafe { text(phrases) }), score);
++    }
++}
++
++/// Raise quiet speech to a fixed level before it is recognized (`on` != 0; off by default). It never clips.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_file_set_level(f: *mut CFile, on: u32) {
++    // SAFETY: f is null or came from tinyasr_file_new.
++    if let Some(x) = unsafe { f.as_mut() } {
++        x.f.set_level(on != 0);
++    }
++}
++
++/// Decode every piece also without the hints (`on` != 0; off by default), for `tinyasr_file_unhinted`.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_file_set_check(f: *mut CFile, on: u32) {
++    // SAFETY: f is null or came from tinyasr_file_new.
++    if let Some(x) = unsafe { f.as_mut() } {
++        x.f.set_check(on != 0);
++    }
++}
++
++/// For live dictation: no encoder pass that can be avoided (`on` != 0; off by default). See `Transcription::set_quick`.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_file_set_quick(f: *mut CFile, on: u32) {
++    // SAFETY: f is null or came from tinyasr_file_new.
++    if let Some(x) = unsafe { f.as_mut() } {
++        x.f.set_quick(on != 0);
++    }
++}
++
++/// The words of the piece `tinyasr_file_next` gave out last as heard without the hints (JSON as there; "[]" when the
++/// check is off or there are no hints). It replaces the string of `tinyasr_file_next`: read that one first.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_file_unhinted(f: *mut CFile) -> *const c_char {
++    // SAFETY: f is null or came from tinyasr_file_new.
++    let Some(f) = (unsafe { f.as_mut() }) else {
++        return core::ptr::null();
++    };
++    let mut o = String::new();
++    words(f.f.unhinted(), &mut o);
++    put(&mut f.out, &o)
++}
++
+ /// Append `n` samples (16 kHz mono float) to the file transcription.
+ #[unsafe(no_mangle)]
+ pub unsafe extern "C" fn tinyasr_file_push(f: *mut CFile, pcm: *const f32, n: usize) {
+@@ -602,20 +672,38 @@ pub unsafe extern "C" fn tinyasr_file_free(f: *mut CFile) {
+     }
+ }
+ 
++/// The non-empty lines of a hint list.
++fn lines(s: &str) -> Vec<&str> {
++    s.lines().map(str::trim).filter(|l| !l.is_empty()).collect()
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn hints_are_split_by_line_and_null_is_harmless() {
++        assert_eq!(lines(" metformina\r\n\nácido fólico \n"), ["metformina", "ácido fólico"]);
++        unsafe {
++            tinyasr_session_set_hints(core::ptr::null_mut(), core::ptr::null(), 2.0);
++            tinyasr_file_set_hints(core::ptr::null_mut(), c"x".as_ptr(), 2.0);
++            tinyasr_file_set_level(core::ptr::null_mut(), 1);
++            tinyasr_file_set_check(core::ptr::null_mut(), 1);
++            tinyasr_file_set_quick(core::ptr::null_mut(), 1);
++            assert!(tinyasr_file_unhinted(core::ptr::null_mut()).is_null());
++        }
++    }
++
+     #[test]
+     fn events_json_formats_floats_and_escapes() {
+         let ev = [
+-            Event::Commit(vec![Word { text: "hi\t\"\\\n".into(), start: 0.0, end: 1.236, join: true }]),
++            Event::Commit(vec![Word { text: "hi\t\"\\\n".into(), start: 0.0, end: 1.236, join: true, sure: -1.00042 }]),
+             Event::Eou { at: 12.344, p: 0.9876 },
+         ];
+         let got = events_json(&ev);
+         assert_eq!(
+             got,
+-            r#"[{"type":"commit","words":[{"text":"hi\u0009\"\\\n","start":0.00,"end":1.24,"join":true}]},{"type":"eou","at":12.34,"p":0.988}]"#
++            r#"[{"type":"commit","words":[{"text":"hi\u0009\"\\\n","start":0.00,"end":1.24,"sure":-1.00042,"join":true}]},{"type":"eou","at":12.34,"p":0.988}]"#
+         );
+     }
+ }
+diff --git a/src/file.rs b/src/file.rs
+index d761668..4384ee5 100644
+--- a/src/file.rs
++++ b/src/file.rs
+@@ -21,9 +21,19 @@ use crate::{Models, Word};
+ 
+ /// Frames of silence that end a sentence.
+ const LONG: usize = 75;
++/// Frames of silence before the first speech that a piece is decoded with (as in `compress`).
++const LEAD: usize = 25;
+ /// Maximum left context frames a subsequent piece may request (4 s).
+ const MAX_CTX: usize = (4 * SR / FR) as usize;
+ 
++/// The open piece as the end-of-turn head heard it: from frame `from` to `to`, its frame map and encoder output.
++struct Waiting {
++    from: usize,
++    to: usize,
++    map: Vec<i64>,
++    enc: (Vec<f32>, usize),
++}
++
+ /// Recognition of a recording fed in chunks; pull decoded pieces with [`Self::next`] (or `Iterator`).
+ pub struct Transcription<'m> {
+     m: &'m Models,
+@@ -46,6 +56,11 @@ pub struct Transcription<'m> {
+     pending: alloc::collections::VecDeque<Vec<Word>>, // multi-piece lookahead (~4 pieces) when tinypar is bound
+     ctx_graph: Option<crate::context::ContextGraph>, // context biasing
+     eof: bool,
++    level: bool,      // raise quiet pieces (`level`)
++    check: bool,      // also decode each piece without the hints (`unhinted`)
++    quick: bool,      // no encoder pass that can be avoided (`set_quick`)
++    waiting: Option<Waiting>, // quick: what the head heard when it last said that the speaker goes on
++    plain: Vec<Word>, // the last piece's words without the hints
+ }
+ 
+ impl<'m> Transcription<'m> {
+@@ -61,7 +76,7 @@ impl<'m> Transcription<'m> {
+             vad: VadState::new(), vad_in: false, vad_done: 0,
+             lang, beam: beam.max(1), open0: 0, ctx: 0, eou_tried_to: 0, ended: true, last_end: 0.0,
+             para: crate::tinypar::ParaState::new(), pending: alloc::collections::VecDeque::new(),
+-            ctx_graph: None, eof: false,
++            ctx_graph: None, eof: false, level: false, check: false, quick: false, waiting: None, plain: Vec::new(),
+         })
+     }
+ 
+@@ -86,6 +101,30 @@ impl<'m> Transcription<'m> {
+         self.ctx_graph = self.m.asr.build_context_phrases(self.lang, phrases, score);
+     }
+ 
++    /// Raise quiet speech to a fixed level before it is recognized (off by default), one gain per piece.
++    pub fn set_level(&mut self, on: bool) {
++        self.level = on;
++    }
++
++    /// Decode every piece a second time without the hints, from the same encoder output (greedy; off by default), so
++    /// that a caller can tell what was heard from what the hints made of it: [`Self::unhinted`].
++    pub fn set_check(&mut self, on: bool) {
++        self.check = on;
++    }
++
++    /// For a person who waits for the text: a sentence comes out as soon as its pause is long enough, not a second later;
++    /// a pause after which nothing more was said is not heard again; and when the audio ends inside a sentence (the
++    /// speaker pressed stop) it ends with a full stop, without a second pass over it to choose between "." and "...".
++    pub fn set_quick(&mut self, on: bool) {
++        self.quick = on;
++    }
++
++    /// The words of the piece last given out as heard without the hints; empty unless [`Self::set_check`] is on and
++    /// there are hints. Their times are the model's own, not moved to the pauses.
++    pub fn unhinted(&self) -> &[Word] {
++        &self.plain
++    }
++
+     /// Append a chunk of 16 kHz mono f32 samples. Ignored after [`Self::finish`].
+     pub fn push(&mut self, pcm: &[f32]) {
+         if self.audio_eof || pcm.is_empty() {
+@@ -209,7 +248,7 @@ impl<'m> Transcription<'m> {
+         if let Some(&(_, e)) = sp.last() {
+             self.last_end = e as f64;
+         }
+-        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join }).collect()
++        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join, sure: w.sure }).collect()
+     }
+ }
+ 
+@@ -263,6 +302,7 @@ impl Transcription<'_> {
+     fn next_here(&mut self) -> Option<Vec<Word>> {
+         let n = self.total_frames();
+         let tail_pad = (SR / FR) as usize;
++        let ahead = if self.quick { 0 } else { tail_pad }; // a pause is silent for as long as the words' times look ahead
+         // when the end-of-turn head ends the sentence, the piece is decoded from the encoder output the
+         // head has just read: one encoder pass, not two. That audio ends 0.24 s into the pause, with no silence added
+         // (the head needs it so: with 0.8 s more silence heard, its P falls from ~0.95 to ~0.4); the words come out
+@@ -272,8 +312,10 @@ impl Transcription<'_> {
+         loop {
+             let Some(first) = self.speech_from(self.open0) else {
+                 if !self.audio_eof && self.ctx == 0 {
+-                    // Discard pure silence behind `open0` so long silent stretches don't grow the buffer.
+-                    self.open0 = n;
++                    // Discard pure silence behind `open0` so long silent stretches don't grow the buffer, but keep the
++                    // last second, all that `compress` hears before the first speech: the VAD marks speech up to 0.5 s
++                    // late, and without it sound fed in small chunks (a microphone) lost the start of its first word
++                    self.open0 = self.open0.max(n.saturating_sub(LEAD));
+                     self.eou_tried_to = 0;
+                     self.drain_old();
+                 }
+@@ -291,7 +333,7 @@ impl Transcription<'_> {
+                 b += 1;
+                 // 0.24 s into a pause: has the speaker finished? (the turn so far, <= 30 s; ended at 0.48 s of silence)
+                 if quiet == 6 && self.m.asr.has_head() {
+-                    if !self.audio_eof && b + 6 + tail_pad > n {
++                    if !self.audio_eof && b + 6 + ahead > n {
+                         // Need 0.24 s to confirm the pause + 1.0 s lookahead for `spans` before running EOU.
+                         return None;
+                     }
+@@ -301,16 +343,25 @@ impl Transcription<'_> {
+                             // the turn as a decoding hears it (long silences cut), up to this point of the pause
+                             let (mut x, map) = compress(self.audio_slice(self.open0, b), self.vf_slice(self.open0, b), self.open0 as i64);
+                             x.truncate(map.len() * FR as usize);
++                            if self.level {
++                                crate::level::raise(&mut x);
++                            }
+                             let e = self.m.asr.encode_audio(&x, self.lang);
+                             let p = e.as_ref().and_then(|(enc, te)| self.m.asr.head_on(enc, *te, self.lang).1);
+                             if p.is_some_and(|p| p > 0.5) {
+                                 pre = e.map(|e| (map, e));
+                                 heard = Some((b as i64 * FR) as f64 / SR as f64);
++                            } else if self.quick {
++                                self.waiting = e.map(|enc| Waiting { from: self.open0, to: b, map, enc });
+                             }
+                             p
+                         } else {
+                             let from = self.open0.max(b.saturating_sub(750));
+-                            self.m.eou(self.audio_slice(from, b), self.lang)
++                            let mut turn = self.audio_slice(from, b).to_vec();
++                            if self.level {
++                                crate::level::raise(&mut turn);
++                            }
++                            self.m.eou(&turn, self.lang)
+                         };
+                         if p.is_some_and(|p| p > 0.5) {
+                             b = (b + 6).min(n);
+@@ -324,21 +375,35 @@ impl Transcription<'_> {
+             if !self.audio_eof {
+                 // Before EOF, wait until the piece reaches a boundary (EOU, 3 s silence, or 20 s cap)
+                 // plus 1 s of VAD lookahead for `spans`.
+-                if (!end && b < cap_end) || b + tail_pad > n {
++                if (!end && b < cap_end) || b + (if end { ahead } else { tail_pad }) > n {
+                     return None;
+                 }
+             }
+             let full = !end && b >= cap_end && (b < n || !self.audio_eof); // cut short: more speech may follow
+             let last = !end && self.audio_eof && b >= n; // the audio ends inside the sentence
+             let a = self.open0.saturating_sub(self.ctx).max(self.base_frame);
++            if let Some(w) = self.waiting.take_if(|w| pre.is_none() && (end || last) && w.from == self.open0) {
++                // nothing was said since the head heard it: the same words
++                if self.vf_slice(w.to, b).iter().all(|v| !v) {
++                    heard = Some((w.to as i64 * FR) as f64 / SR as f64);
++                    pre = Some((w.map, w.enc));
++                }
++            }
+             let cg = self.ctx_graph.as_ref();
+-            let (tk, map) = match pre {
+-                Some((map, (enc, te))) => (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg), map),
++            let (enc, map) = match pre {
++                Some((map, e)) => (Some(e), map),
+                 None => {
+-                    let (x, map) = compress(self.audio_slice(a, b), self.vf_slice(a, b), a as i64);
+-                    (self.m.asr.full(&x, self.lang, self.beam, false, cg), map)
++                    let (mut x, map) = compress(self.audio_slice(a, b), self.vf_slice(a, b), a as i64);
++                    if self.level {
++                        crate::level::raise(&mut x);
++                    }
++                    (self.m.asr.encode_audio(&x, self.lang), map)
+                 }
+             };
++            let decode = |beam, cg| enc.as_ref().map_or_else(Vec::new, |(enc, te)| self.m.asr.search(enc, *te, self.lang, beam, false, cg));
++            let tk = decode(self.beam, cg);
++            let twice = self.check && self.beam > 1 && cg.is_some();
++            let bare = if twice { decode(1, None) } else { Vec::new() };
+             let tk: Vec<Token> = if map.is_empty() {
+                 Vec::new()
+             } else {
+@@ -347,6 +412,12 @@ impl Transcription<'_> {
+             // the left context's own words are dropped
+             let o0 = (self.open0 as i64 * FR) as f64 / SR as f64 - 0.02;
+             let mut ws: Vec<W> = words(&self.m.asr.pieces, &tk, 0.0).into_iter().filter(|w| w.t >= o0).collect();
++            let bare: Vec<Token> = if map.is_empty() {
++                Vec::new()
++            } else {
++                bare.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect()
++            };
++            let mut bare: Vec<W> = words(&self.m.asr.pieces, &bare, 0.0).into_iter().filter(|w| w.t >= o0).collect();
+             if let (Some(t), Some(w)) = (heard, ws.last_mut()) {
+                 heard_until(w, t);
+             }
+@@ -363,9 +434,13 @@ impl Transcription<'_> {
+                     // live, on the turn with at least 0.24 s of silence after it) gives a full stop if the speaker had
+                     // finished, "..." if not
+                     let from = self.open0.max(b.saturating_sub(750));
+-                    let mut turn = self.audio_slice(from, b).to_vec();
++                    let mut turn = if self.quick { Vec::new() } else { self.audio_slice(from, b).to_vec() };
++                    if self.level {
++                        crate::level::raise(&mut turn);
++                    }
+                     turn.resize(turn.len() + (PAD as usize - quiet.min(PAD as usize)) * FR as usize, 0.0);
+-                    if let (Some(p), Some(w)) = (self.m.eou(&turn, self.lang), ws.last_mut()) {
++                    let p = if self.quick { Some(1.0) } else { self.m.eou(&turn, self.lang) };
++                    if let (Some(p), Some(w)) = (p, ws.last_mut()) {
+                         w.w = close(&w.w, p > 0.5, &self.m.asr.langs[self.lang]);
+                     }
+                 }
+@@ -377,6 +452,11 @@ impl Transcription<'_> {
+                 (j + 1, cut(&ws, j), (4 * SR / FR) as usize)
+             };
+             let next = next.max(self.open0 + 1);
++            if keep < ws.len() {
++                // cut inside the piece: the words after the cut come with the next one
++                let t = next as f64 * 0.04;
++                bare.retain(|w| w.t < t);
++            }
+             ws.truncate(keep);
+             if ws.is_empty() {
+                 self.open0 = next;
+@@ -388,8 +468,17 @@ impl Transcription<'_> {
+             let ended = is_end(&ws[ws.len() - 1].w, &self.m.asr.langs[self.lang]);
+             if self.ended {
+                 ws[0].w = cap(&ws[0].w);
++                if let Some(w) = bare.first_mut() {
++                    w.w = cap(&w.w);
++                }
++            }
++            if let Some(w) = bare.last_mut() {
++                if ended && !is_end(&w.w, &self.m.asr.langs[self.lang]) {
++                    w.w = crate::compat::cat_char(trim_trail(&w.w, &self.m.asr.langs[self.lang]), end_mark(&self.m.asr.langs[self.lang]));
++                }
+             }
+             let out = self.out(&balance_quotes(ws));
++            self.plain = bare.into_iter().map(|w| Word { text: w.w, start: w.t as f32, end: w.te as f32, join: w.join, sure: w.sure }).collect();
+             self.open0 = next;
+             self.ctx = ctx;
+             self.eou_tried_to = 0;
+diff --git a/src/kernels.rs b/src/kernels.rs
+index 3d3684f..3de1cbf 100644
+--- a/src/kernels.rs
++++ b/src/kernels.rs
+@@ -280,7 +280,7 @@ fn kernel_store<const R: usize>(a: &[f32], k: usize, panel: &[f32], init: &[f32;
+     }
+ }
+ 
+-/// WASM SIMD128 f32 micro-kernel: R rows x 16 columns (uses relaxed FMA when available).
++/// WASM SIMD128 f32 micro-kernel: R rows x 16 columns.
+ #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+ #[inline(always)]
+ #[allow(unsafe_code)]
+@@ -1541,6 +1541,8 @@ pub struct Quant {
+     pub k: usize,
+     group: usize,
+     int4: bool,
++    #[cfg_attr(not(all(target_arch = "wasm32", target_feature = "relaxed-simd")), allow(dead_code))]
++    small: bool, // int8 codes that all fit in -63..=63 (6- and 7-bit files): the relaxed-SIMD dot product takes them
+     lay: Lay,
+     w: Vec<u8>,   // ceil(n / 8) panels of k * 8 (int8) or k * 4 (int4) bytes
+     s: Vec<f32>, // ceil(n / 8) panels x k / group groups x 8 scales
+@@ -1596,10 +1598,12 @@ impl Quant {
+         let np = n.div_ceil(wd);
+         let mut w = vec![0u8; np * pb];
+         let mut s = crate::pool::zeros(np * ng * wd);
++        let mut small = !int4;
+         for j in 0..n {
+             let (jp, o) = (j / wd, j % wd);
+             for kk in 0..k {
+                 let v = code(j, kk);
++                small &= (-63..=63).contains(&v);
+                 let (b, hi) = place(lay, int4, o, kk);
+                 if int4 {
+                     debug_assert!((-8..=7).contains(&v));
+@@ -1613,7 +1617,7 @@ impl Quant {
+                 s[(jp * ng + c) * wd + o] = scale(j, c) / if int4 { 16.0 } else { 1.0 };
+             }
+         }
+-        Quant { n, k, group, int4, lay, w, s }
++        Quant { n, k, group, int4, small, lay, w, s }
+     }
+ 
+     fn panel_bytes(&self) -> usize {
+@@ -1907,6 +1911,22 @@ impl Quant {
+                 let rp = if path == Path::Mmla && p1 - p >= 4 { 4 } else if p1 - p >= 2 { 2 } else { 1 };
+                 let (a, sa) = (&act.q[(p - p0) * 2 * k..(p - p0 + rp) * 2 * k], &act.s[(p - p0) * ng * 4..(p - p0 + rp) * ng * 4]);
+                 let mut t = [[[0f32; 4]; 4]; RPMAX];
++                #[cfg(all(target_arch = "wasm32", target_feature = "relaxed-simd"))]
++                #[allow(unsafe_code)]
++                if self.small {
++                    assert!(a.len() >= rp * 2 * k && sa.len() >= rp * ng * 4 && w.len() >= k * 8 && sw.len() >= ng * 8 && g % 16 == 0 && k % g == 0);
++                    // SAFETY: relaxed SIMD is enabled; the slice lengths are asserted above.
++                    unsafe {
++                        if rp == 2 {
++                            wasm::tile7::<2>(a.as_ptr(), sa.as_ptr(), w.as_ptr(), sw.as_ptr(), k, g, &mut t)
++                        } else {
++                            wasm::tile7::<1>(a.as_ptr(), sa.as_ptr(), w.as_ptr(), sw.as_ptr(), k, g, &mut t)
++                        }
++                    }
++                } else {
++                    tile(path, rp, self.int4, a, sa, w, sw, k, g, &mut t);
++                }
++                #[cfg(not(all(target_arch = "wasm32", target_feature = "relaxed-simd")))]
+                 tile(path, rp, self.int4, a, sa, w, sw, k, g, &mut t);
+                 for (r, t) in t.iter().enumerate().take(rp) {
+                     let rr = 2 * (p + r);
+@@ -3365,18 +3385,63 @@ mod wasm {
+             let s = i32x4_add(e, o);
+             i32x4_shl(i32x4_shuffle::<0, 3, 2, 1>(s, s), 4)
+         }
++        /// The same for int8 codes in -63..=63, which went in + 64 (1..=127; two products fit in int16): 64 x the
++        /// activations' sums come off.
++        #[inline(always)]
++        fn sum7(&self, sa: v128) -> v128 {
++            let (d, x) = (i32x4_sub(self.0, i32x4_shl(sa, 6)), i32x4_sub(self.1, i32x4_shl(swap(sa), 6)));
++            let s = i32x4_add(i32x4_shuffle::<0, 2, 4, 6>(d, x), i32x4_shuffle::<1, 3, 5, 7>(d, x));
++            i32x4_shuffle::<0, 3, 2, 1>(s, s)
++        }
++    }
++
++    /// int8 weights in -63..=63 on relaxed SIMD: RP row pairs x the 4 output pairs of a panel, the same integer sums as
++    /// `tile`, so the same text.
++    #[cfg(target_feature = "relaxed-simd")]
++    pub unsafe fn tile7<const RP: usize>(a: *const i8, sa: *const f32, w: *const u8, sw: *const f32, k: usize, g: usize, t: &mut [[[f32; 4]; 4]; super::RPMAX]) {
++        let ng = k / g;
++        let (up, one) = (i8x16_splat(64), i8x16_splat(1));
++        // SAFETY: the caller guarantees RP row pairs of 2k activations and ng x 4 scales each, and a panel of 8k weights.
++        unsafe {
++            for half in 0..2 {
++                let w = w.add(32 * half);
++                let mut f = [[f32x4_splat(0.0); 2]; RP];
++                for c in 0..ng {
++                    let mut d = [[Dot::zero(); 2]; RP];
++                    let mut asum = [i32x4_splat(0); RP];
++                    for kk in (c * g..(c + 1) * g).step_by(8) {
++                        let wp = w.add(kk * 8);
++                        let w0 = i8x16_add(v128_load(wp as *const v128), up);
++                        let w1 = i8x16_add(v128_load(wp.add(16) as *const v128), up);
++                        for r in 0..RP {
++                            let v = v128_load(a.add(r * 2 * k + kk * 2) as *const v128);
++                            let x = swap(v);
++                            asum[r] = i32x4_relaxed_dot_i8x16_i7x16_add(v, one, asum[r]);
++                            d[r][0].mac(v, x, w0);
++                            d[r][1].mac(v, x, w1);
++                        }
++                    }
++                    let s0 = v128_load64_splat(sw.add(c * 8 + 4 * half) as *const u64);
++                    let s1 = v128_load64_splat(sw.add(c * 8 + 4 * half + 2) as *const u64);
++                    for r in 0..RP {
++                        let sav = v128_load(sa.add((r * ng + c) * 4) as *const v128);
++                        f[r][0] = f32x4_add(f[r][0], f32x4_mul(f32x4_convert_i32x4(d[r][0].sum7(asum[r])), f32x4_mul(sav, s0)));
++                        f[r][1] = f32x4_add(f[r][1], f32x4_mul(f32x4_convert_i32x4(d[r][1].sum7(asum[r])), f32x4_mul(sav, s1)));
++                    }
++                }
++                for r in 0..RP {
++                    v128_store(t[r][2 * half].as_mut_ptr() as *mut v128, f[r][0]);
++                    v128_store(t[r][2 * half + 1].as_mut_ptr() as *mut v128, f[r][1]);
++                }
++            }
++        }
+     }
+ 
+     #[inline(always)]
+     pub(super) fn fmadd(a: v128, b: v128, c: v128) -> v128 {
+-        #[cfg(target_feature = "relaxed-simd")]
+-        {
+-            f32x4_relaxed_madd(a, b, c)
+-        }
+-        #[cfg(not(target_feature = "relaxed-simd"))]
+-        {
+-            f32x4_add(f32x4_mul(a, b), c)
+-        }
++        // not `f32x4_relaxed_madd`: it rounds once or twice depending on the processor, so the same sound could give
++        // another word on another device, and other text than the plain-SIMD build
++        f32x4_add(f32x4_mul(a, b), c)
+     }
+ 
+     #[inline(always)]
+@@ -4211,7 +4276,7 @@ impl Panels for QuantF {
+ pub fn gemm_attn_qk(q: &[f32], rows: usize, k: &[f32], tk: usize, dh: usize, k_stride: usize, col0: usize) -> Vec<f32> {
+     let p = path();
+     let use_int8 = matches!(p, Path::Dot | Path::Mmla)
+-        || (cfg!(all(target_arch = "wasm32", target_feature = "simd128", not(target_feature = "relaxed-simd"))) && p == Path::Wasm);
++        || (cfg!(all(target_arch = "wasm32", target_feature = "simd128")) && p == Path::Wasm);
+     if use_int8 && dh >= 16 && dh % 16 == 0 && rows >= 128 && tk >= 128 {
+         let group = if dh % 64 == 0 { 64 } else if dh % 32 == 0 { 32 } else { 16 };
+         let ng = dh / group;
+@@ -4253,7 +4318,7 @@ pub fn gemm_attn_qk(q: &[f32], rows: usize, k: &[f32], tk: usize, dh: usize, k_s
+                 }
+             }
+         }
+-        let qk = Quant { n: tk, k: dh, group, int4: false, lay, w, s };
++        let qk = Quant { n: tk, k: dh, group, int4: false, small: false, lay, w, s };
+         let out = qk.gemm(q, rows, None);
+         crate::pool::give(qk.s);
+         return out;
+@@ -4267,7 +4332,7 @@ pub fn gemm_attn_qk(q: &[f32], rows: usize, k: &[f32], tk: usize, dh: usize, k_s
+ pub fn gemm_attn_wv(att: &[f32], rows: usize, tk: usize, v: &[f32], dh: usize, v_stride: usize, col0: usize) -> Vec<f32> {
+     let p = path();
+     let use_int8 = matches!(p, Path::Dot | Path::Mmla)
+-        || (cfg!(all(target_arch = "wasm32", target_feature = "simd128", not(target_feature = "relaxed-simd"))) && p == Path::Wasm);
++        || (cfg!(all(target_arch = "wasm32", target_feature = "simd128")) && p == Path::Wasm);
+     if use_int8 && rows >= 128 && tk >= 128 {
+         const G: usize = 64;
+         let k_pad = tk.next_multiple_of(G);
+@@ -4327,7 +4392,7 @@ pub fn gemm_attn_wv(att: &[f32], rows: usize, tk: usize, v: &[f32], dh: usize, v
+                 }
+             }
+         }
+-        let vm = Quant { n: dh, k: k_pad, group: G, int4: false, lay, w, s };
++        let vm = Quant { n: dh, k: k_pad, group: G, int4: false, small: false, lay, w, s };
+         let out = if k_pad == tk {
+             vm.gemm(att, rows, None)
+         } else {
+diff --git a/src/level.rs b/src/level.rs
+new file mode 100644
+index 0000000..f4ed719
+--- /dev/null
++++ b/src/level.rs
+@@ -0,0 +1,85 @@
++//! Quiet sound raised to a fixed level before the recognizer hears it.
++//!
++//! One gain for a whole piece of speech (up to 20 s), so the sound is not pumped up and down inside a sentence. A piece
++//! is decoded only once it has ended, so nothing here waits for sound that is yet to come. Loud sound is never touched.
++
++#[cfg(not(feature = "std"))]
++use crate::compat::F32Ext;
++use alloc::vec::Vec;
++
++/// The level speech is raised to: RMS of its loud 40 ms frames (-18 dBFS, what a close microphone gives).
++const TARGET: f32 = 0.126;
++/// Speech above half of it (-24 dBFS) stays as it is.
++const QUIET: f32 = 0.5 * TARGET;
++/// At most 40 dB more: a piece of near silence stays near silence.
++const MOST: f32 = 100.0;
++/// No sample goes above this.
++const PEAK: f32 = 0.98;
++const FRAME: usize = 640;
++
++/// How much `x` has to be multiplied by (1: leave it).
++pub fn gain(x: &[f32]) -> f32 {
++    let mut e: Vec<f32> = x.chunks_exact(FRAME).map(|f| f.iter().map(|v| v * v).sum::<f32>() / FRAME as f32).collect();
++    if e.is_empty() {
++        return 1.0;
++    }
++    e.sort_unstable_by(f32::total_cmp);
++    let loud = e[(e.len() - 1) * 95 / 100].sqrt(); // the 95th percentile: a click or a knock is not the voice
++    let peak = x.iter().fold(0f32, |m, v| m.max(v.abs()));
++    if !(loud > 0.0 && loud < QUIET && peak < PEAK) {
++        return 1.0;
++    }
++    (TARGET / loud).min(MOST).min(PEAK / peak)
++}
++
++/// `x` raised if it is quiet.
++pub fn raise(x: &mut [f32]) {
++    let g = gain(x);
++    if g > 1.0 {
++        x.iter_mut().for_each(|v| *v *= g);
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn tone(amp: f32, n: usize) -> Vec<f32> {
++        (0..n).map(|i| amp * (i as f32 * 0.2).sin()).collect()
++    }
++    fn rms(x: &[f32]) -> f32 {
++        (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt()
++    }
++
++    #[test]
++    fn quiet_is_raised_and_normal_is_left_alone() {
++        let mut x = tone(0.004, 32000);
++        raise(&mut x);
++        assert!((rms(&x) - TARGET).abs() < 0.01, "{}", rms(&x));
++        let y = tone(0.2, 32000);
++        let mut z = y.clone();
++        raise(&mut z);
++        assert_eq!(y, z);
++    }
++
++    #[test]
++    fn never_clips() {
++        // a knock near full scale in a quiet sentence: only as far as the knock allows
++        let mut x = tone(0.004, 32000);
++        x[9000] = 0.7;
++        raise(&mut x);
++        assert!(x.iter().all(|v| v.abs() <= 0.981));
++        assert!(rms(&x) > 0.0035);
++        let mut c = tone(0.004, 32000);
++        c[9000] = -1.0;
++        assert_eq!(gain(&c), 1.0);
++    }
++
++    #[test]
++    fn silence_and_scraps_are_harmless() {
++        assert_eq!(gain(&[]), 1.0);
++        assert_eq!(gain(&[0.0; 16000]), 1.0);
++        assert_eq!(gain(&[0.001; 100]), 1.0);
++        assert!(gain(&tone(1e-6, 16000)) <= MOST);
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 1928d30..3ebba46 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -43,6 +43,7 @@
+ extern crate alloc;
+ 
+ mod compat;
++mod level;
+ mod context;
+ mod fbank;
+ mod kernels;
+@@ -119,6 +120,8 @@ pub struct Word {
+     pub start: f32,
+     pub end: f32,
+     pub join: bool,
++    /// Log-probability of its least sure token, among the real tokens (0: sure).
++    pub sure: f32,
+ }
+ 
+ /// What recognition reports, in order.
+@@ -225,6 +228,12 @@ impl Models {
+         r
+     }
+ 
++    /// The model's tokens for a hinted phrase, as text (for checks against the training tokenizer).
++    pub fn spell(&self, lang: &str, phrase: &str) -> Option<Vec<&str>> {
++        let ids = self.asr.spell(self.one_lang(lang).ok()?, phrase)?;
++        Some(ids.iter().map(|&i| self.asr.pieces[i as usize].as_str()).collect())
++    }
++
+     /// The languages of the recognizer: the codes its file names, in its order. A recognition takes one of them; to
+     /// find out which, hand them to tinylid ([`lid::Model::detect`]).
+     pub fn langs(&self) -> Vec<&str> {
+diff --git a/src/model.rs b/src/model.rs
+index d9b2588..1230c62 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -1130,6 +1130,15 @@ pub struct Token {
+     pub id: u32,
+     pub frame: u32,
+     pub logp: f32,
++    /// Its log-probability among the real tokens, without the blank: "not yet" is no doubt about "what".
++    pub sure: f32,
++}
++
++/// `Token::sure` of output `k`. The blank is every language's first output.
++fn sure(logit: &[f32], k: usize) -> f32 {
++    let real = &logit[1..];
++    let m = real.iter().copied().fold(f32::MIN, f32::max);
++    (logit[k] - crate::kernels::log_sum_exp(real, m)).min(0.0)
+ }
+ 
+ 
+@@ -1344,6 +1353,8 @@ pub struct Model {
+     pub left: usize,
+     pub chunk: usize,
+     pub pieces: Vec<String>,
++    /// Token ids: how many all languages share, then how many each has of its own.
++    blocks: (u32, u32),
+     /// The languages, in the model's order (its lang_embed rows and output blocks).
+     pub langs: Vec<LangInfo>,
+     /// VAD speech hysteresis thresholds: speech starts above `vad_on` and ends at or below `vad_off` (TZF7: "vad_on" /
+@@ -1785,6 +1796,7 @@ impl Model {
+             left,
+             chunk,
+             pieces: core::mem::take(&mut w.pieces),
++            blocks: (shared, size),
+             langs,
+             vad_on,
+             vad_off,
+@@ -2114,7 +2126,7 @@ impl Model {
+                     break;
+                 }
+                 let lse = crate::kernels::log_sum_exp(&logit, m);
+-                toks.push(Token { id, frame: frame0 + i as u32, logp: m - lse });
++                toks.push(Token { id, frame: frame0 + i as u32, logp: m - lse, sure: sure(&logit, best) });
+                 self.advance(dec, id);
+             }
+         }
+@@ -2123,14 +2135,26 @@ impl Model {
+ 
+     /// Build a per-language context biasing graph from raw prioritized text sources `(text, weight)`.
+     pub fn build_context(&self, lang: usize, sources: &[(&str, f32)], score: f32) -> Option<crate::context::ContextGraph> {
+-        let (_, ids) = self.joiner.out.get(lang)?;
+-        crate::context::ContextGraph::from_sources(&self.pieces, ids, sources, score)
++        crate::context::ContextGraph::from_sources(&self.pieces, &self.spelling(lang)?, sources, score)
+     }
+ 
+     /// Build a per-language context biasing graph from explicit hotword phrases.
+     pub fn build_context_phrases(&self, lang: usize, phrases: &[&str], score: f32) -> Option<crate::context::ContextGraph> {
++        crate::context::ContextGraph::from_phrases(&self.pieces, &self.spelling(lang)?, phrases, score)
++    }
++
++    /// The vocabularies a language's words are spelled in: its own block with the shared one, as in training; then
++    /// everything it may write, for characters its own block lacks.
++    fn spelling(&self, lang: usize) -> Option<[Vec<u32>; 2]> {
+         let (_, ids) = self.joiner.out.get(lang)?;
+-        crate::context::ContextGraph::from_phrases(&self.pieces, ids, phrases, score)
++        let (shared, size) = self.blocks;
++        let own = shared + lang as u32 * size..shared + (lang as u32 + 1) * size;
++        Some([ids.iter().copied().filter(|id| *id < shared || own.contains(id)).collect(), ids.clone()])
++    }
++
++    /// The tokens a phrase is hinted as.
++    pub fn spell(&self, lang: usize, phrase: &str) -> Option<Vec<u32>> {
++        crate::context::spell(&self.pieces, &self.spelling(lang)?, phrase)
+     }
+ 
+     /// modified_beam_search (icefall beam_search.py): per frame, every hypothesis is extended by its log-softmax over the
+@@ -2191,7 +2215,7 @@ impl Model {
+                     if let Some(cg) = ctx {
+                         hy.ctx = cg.step(hy.ctx, id).0;
+                     }
+-                    hy.toks.push(Token { id, frame: frame0 + i as u32, logp: lp });
++                    hy.toks.push(Token { id, frame: frame0 + i as u32, logp: lp, sure: sure(&lg[hi * vn..(hi + 1) * vn], k) });
+                     hy.pending = true;
+                 }
+                 if let Some(o) = next.iter_mut().find(|o| o.toks.len() == hy.toks.len() && o.toks.iter().zip(&hy.toks).all(|(a, b)| a.id == b.id)) {
+@@ -2322,7 +2346,7 @@ impl Model {
+                             if let Some(cg) = ctx {
+                                 nh.ctx = cg.step(nh.ctx, id).0;
+                             }
+-                            nh.toks.push(Token { id, frame: i as u32, logp: lt[k] });
++                            nh.toks.push(Token { id, frame: i as u32, logp: lt[k], sure: lt[k] });
+                             nh.pending = true;
+                         }
+                         if d == 0 {
+@@ -2387,7 +2411,7 @@ impl Model {
+                 d = argmax(&dl, 0);
+                 let m = logit[best];
+                 let lse = crate::kernels::log_sum_exp(&logit, m);
+-                toks.push(Token { id, frame: frame0 + i as u32, logp: m - lse });
++                toks.push(Token { id, frame: frame0 + i as u32, logp: m - lse, sure: m - lse });
+                 self.advance(dec, id);
+                 dec.run = if d == 0 { dec.run + 1 } else { 0 };
+                 if dec.run >= TDT_MAX_SYM {
+diff --git a/src/session.rs b/src/session.rs
+index 21ba657..5550a1a 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -239,7 +239,7 @@ impl<'m> Session<'m> {
+         let mut ws: Vec<W> = ws.iter().zip(texts).map(|(w, text)| W { w: text, ..w.clone() }).collect();
+         ws = units(ws, self.m.asr.langs[self.lang].units);
+         let sp = spans(&ws, from, |f| usize::try_from(f - f0).ok().and_then(|i| self.vf.get(i).copied()));
+-        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join }).collect()
++        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join, sure: w.sure }).collect()
+     }
+ 
+     fn stream_words(&self) -> Vec<W> {
+@@ -333,7 +333,7 @@ impl<'m> Session<'m> {
+             w.text = close(&w.text, false, lang);
+         }
+         let mut key = String::new();
+-        for w in open.iter().chain([Word { text: "\0".into(), start: 0.0, end: 0.0, join: false }].iter()).chain(&tail) {
++        for w in open.iter().chain([Word { text: "\0".into(), start: 0.0, end: 0.0, join: false, sure: 0.0 }].iter()).chain(&tail) {
+             key.push_str(&w.text);
+             key.push(' ');
+         }
+diff --git a/src/text.rs b/src/text.rs
+index 6359e55..61a7448 100644
+--- a/src/text.rs
++++ b/src/text.rs
+@@ -20,6 +20,8 @@ pub struct W {
+     pub lp: f32,
+     pub ts: Vec<(usize, f64)>,
+     pub join: bool,
++    /// The lowest `Token::sure` of its tokens with a letter or digit.
++    pub sure: f32,
+ }
+ 
+ /// The model's end-of-utterance token (v5.6): not text.
+@@ -31,6 +33,7 @@ pub fn words(pieces: &[String], tk: &[Token], t0: f64) -> Vec<W> {
+     for k in tk.iter().filter(|k| k.id != EOU_TOKEN) {
+         let p = pieces.get(k.id as usize).map_or("", |s| s.as_str());
+         let t = t0 + k.frame as f64 * 0.04;
++        let sure = if p.chars().any(char::is_alphanumeric) { k.sure } else { 0.0 };
+         match out.last_mut() {
+             Some(last) if !p.starts_with('▁') => {
+                 last.ts.push((last.w.len(), t));
+@@ -40,8 +43,9 @@ pub fn words(pieces: &[String], tk: &[Token], t0: f64) -> Vec<W> {
+                     last.tw = t;
+                 }
+                 last.lp = k.logp;
++                last.sure = last.sure.min(sure);
+             }
+-            _ => out.push(W { w: p.replace('▁', ""), t, te: t, tw: t, lp: k.logp, ts: alloc::vec![(0, t)], join: false }),
++            _ => out.push(W { w: p.replace('▁', ""), t, te: t, tw: t, lp: k.logp, ts: alloc::vec![(0, t)], join: false, sure }),
+         }
+     }
+     out.retain(|w| !w.w.is_empty());
+@@ -124,7 +128,7 @@ fn khmer_units(ws: Vec<W>) -> Vec<W> {
+             let (b0, b1) = (ch[x].0, ch[y - 1].0);
+             let end = if y < ch.len() { ch[y].0 } else { w.w.len() };
+             let (t, te) = (time(b0), time(b1));
+-            out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
++            out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ts: alloc::vec![(0, t)], join: k > 0 || w.join, sure: w.sure });
+         }
+     }
+     out
+@@ -160,7 +164,7 @@ fn char_units(w: W, out: &mut Vec<W>) {
+         let (b0, b1) = (ch[x].0, ch[y - 1].0);
+         let end = if y < ch.len() { ch[y].0 } else { w.w.len() };
+         let (t, te) = (time(b0), time(b1));
+-        out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ts: alloc::vec![(0, t)], join: k > 0 || w.join });
++        out.push(W { w: w.w[b0..end].into(), t, te, tw: te, lp: w.lp, ts: alloc::vec![(0, t)], join: k > 0 || w.join, sure: w.sure });
+     }
+ }
+ 
+diff --git a/src/tinypar.rs b/src/tinypar.rs
+index d4dd3a7..1756fb9 100644
+--- a/src/tinypar.rs
++++ b/src/tinypar.rs
+@@ -842,6 +842,7 @@ impl ParaState {
+                     start,
+                     end: start,
+                     join: true,
++                    sure: 0.0,
+                 });
+                 for (wi, mut w) in sp.into_iter().enumerate() {
+                     if wi == 0 {
+@@ -982,6 +983,7 @@ impl TinyPar {
+                     start: st,
+                     end: st,
+                     join: true,
++                    sure: 0.0,
+                 });
+                 for (wi, mut w) in ws.into_iter().enumerate() {
+                     if wi == 0 {
+@@ -1059,7 +1061,7 @@ mod tests {
+         let m = TinyPar::from_bytes(&bytes).expect("load TPAR4");
+         let mk = |s: &str| -> Vec<Word> {
+             s.split_whitespace()
+-                .map(|w| Word { text: String::from(w), start: 0.0, end: 0.1, join: false })
++                .map(|w| Word { text: String::from(w), start: 0.0, end: 0.1, join: false, sure: 0.0 })
+                 .collect()
+         };
+         // Simulate a long speech where piece 4 is cut mid-sentence after "вы" (no terminal punctuation)
