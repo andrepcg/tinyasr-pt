@@ -5,7 +5,7 @@ included. It runs in the browser, on the user's own device.
 
 **Try it: [tinyasr-pt.andrepcg.ovh](https://tinyasr-pt.andrepcg.ovh/en)**. What changed and how it compares: [blog post](https://andrepcg.ovh/posts/tinyasr-pt/).
 
-**Work in progress.** This repository holds the code only. The trained model is on that page, under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free to use and adapt with credit, not for commercial use. The code is under Apache-2.0 ([LICENSE](LICENSE)); changes to the original
+**Work in progress.** This repository holds the code only. The trained model is on [Hugging Face](https://huggingface.co/andrepcg/tinyasr-pt) and, with everything to host it yourself, under [releases](https://github.com/andrepcg/tinyasr-pt/releases). It is under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free to use and adapt with credit, not for commercial use. The code is under Apache-2.0 ([LICENSE](LICENSE)); changes to the original
 training code are listed in [train/CHANGES.md](train/CHANGES.md). Not here: the trained model, the training audio and text, and the test
 sentences (so that they stay unseen). Some scripts and tests need these files and do not run without them.
 
